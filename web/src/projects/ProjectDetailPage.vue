@@ -15,14 +15,26 @@ const projectsLocation = computed(() => ({
   hash: route.hash,
 }));
 
+const detail = projects.detail;
+const heading = computed(() => {
+  switch (detail.value.kind) {
+    case "ready":
+      return detail.value.value.title;
+    case "notFound":
+      return "Project not found";
+    case "failure":
+      return "Project could not be loaded";
+    default:
+      return "Project";
+  }
+});
+
 watchEffect(() => {
-  const state = projects.detail.value;
+  const state = detail.value;
   globalThis.document.title =
-    state.kind === "ready"
-      ? `${state.value.title} — Running Drafts`
-      : state.kind === "notFound"
-        ? "Project not found — Running Drafts"
-        : "Running Drafts";
+    state.kind === "ready" || state.kind === "notFound"
+      ? `${heading.value} — Running Drafts`
+      : "Running Drafts";
 });
 </script>
 
@@ -32,64 +44,68 @@ watchEffect(() => {
     data-testid="project-detail-page"
     aria-labelledby="project-detail-title"
   >
-    <div v-if="projects.detail.value.kind === 'loading'">
-      <h1 id="project-detail-title" tabindex="-1">Project</h1>
-      <div class="route-skeleton" aria-hidden="true"><span></span><span></span></div>
-      <p v-if="projects.detail.value.slow" role="status">Loading Project…</p>
-    </div>
-    <div v-else-if="projects.detail.value.kind === 'notFound'" data-testid="project-not-found">
-      <h1 id="project-detail-title" tabindex="-1">Project not found</h1>
-      <p>This Project is unavailable.</p>
-      <RouterLink class="back-link" :to="projectsLocation">
-        <span aria-hidden="true">«</span>
-        Back to all projects
-      </RouterLink>
-    </div>
-    <div v-else-if="projects.detail.value.kind === 'failure'" role="alert">
-      <h1 id="project-detail-title" tabindex="-1">Project could not be loaded</h1>
-      <button type="button" @click="projects.loadProject(props.projectId)">Retry Project</button>
-      <RouterLink class="back-link" :to="projectsLocation">
-        <span aria-hidden="true">«</span>
-        Back to all projects
-      </RouterLink>
-    </div>
     <article
-      v-else-if="projects.detail.value.kind === 'ready'"
-      data-testid="project-detail"
-      :data-project-id="projects.detail.value.value.id"
+      :data-testid="
+        detail.kind === 'ready'
+          ? 'project-detail'
+          : detail.kind === 'notFound'
+            ? 'project-not-found'
+            : undefined
+      "
+      :data-project-id="detail.kind === 'ready' ? detail.value.id : undefined"
     >
-      <RouterLink class="back-link" :to="projectsLocation">
+      <RouterLink v-if="detail.kind === 'ready'" class="back-link" :to="projectsLocation">
         <span aria-hidden="true">«</span>
         Back to all projects
       </RouterLink>
-      <h1 id="project-detail-title" tabindex="-1">{{ projects.detail.value.value.title }}</h1>
-      <p v-if="projects.detail.value.value.document.sections.length === 0" class="empty-sections">
-        No recordings yet.
-      </p>
-      <ol v-else class="project-sections" aria-label="Project sections">
-        <ProjectSectionCard
-          v-for="section in projects.detail.value.value.document.sections"
-          :key="section.audioAsset.id"
-          :section="section"
-          :server-time="projects.detail.value.value.serverTime"
-        />
-      </ol>
-      <div class="record-more">
-        <button
-          type="button"
-          class="primary"
-          data-testid="record-more"
-          aria-describedby="record-more-help"
-          @click="$emit('recordMore', projects.detail.value.value.id)"
-        >
-          Record more
-        </button>
-        <p id="record-more-help">Adds audio to this Project.</p>
+      <h1 id="project-detail-title" tabindex="-1">{{ heading }}</h1>
+      <template v-if="detail.kind === 'loading'">
+        <div class="route-skeleton" aria-hidden="true"><span></span><span></span></div>
+        <p v-if="detail.slow" role="status">Loading Project…</p>
+      </template>
+      <template v-else-if="detail.kind === 'notFound'">
+        <p>This Project is unavailable.</p>
+        <RouterLink class="back-link" :to="projectsLocation">
+          <span aria-hidden="true">«</span>
+          Back to all projects
+        </RouterLink>
+      </template>
+      <div v-else-if="detail.kind === 'failure'" role="alert">
+        <button type="button" @click="projects.loadProject(props.projectId)">Retry Project</button>
+        <RouterLink class="back-link" :to="projectsLocation">
+          <span aria-hidden="true">«</span>
+          Back to all projects
+        </RouterLink>
       </div>
-      <RouterLink class="back-link" :to="projectsLocation">
-        <span aria-hidden="true">«</span>
-        Back to all projects
-      </RouterLink>
+      <template v-else-if="detail.kind === 'ready'">
+        <p v-if="detail.value.document.sections.length === 0" class="empty-sections">
+          No recordings yet.
+        </p>
+        <ol v-else class="project-sections" aria-label="Project sections">
+          <ProjectSectionCard
+            v-for="section in detail.value.document.sections"
+            :key="section.audioAsset.id"
+            :section="section"
+            :server-time="detail.value.serverTime"
+          />
+        </ol>
+        <div class="record-more">
+          <button
+            type="button"
+            class="primary"
+            data-testid="record-more"
+            aria-describedby="record-more-help"
+            @click="$emit('recordMore', detail.value.id)"
+          >
+            Record more
+          </button>
+          <p id="record-more-help">Adds audio to this Project.</p>
+        </div>
+        <RouterLink class="back-link" :to="projectsLocation">
+          <span aria-hidden="true">«</span>
+          Back to all projects
+        </RouterLink>
+      </template>
     </article>
   </section>
 </template>
@@ -98,7 +114,7 @@ watchEffect(() => {
 .project-detail-page {
   max-width: 48rem;
 }
-article {
+article[data-testid="project-detail"] {
   display: grid;
   gap: 1.25rem;
 }

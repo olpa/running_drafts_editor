@@ -53,6 +53,7 @@ button:hover:not(:disabled) {
 
 button:focus-visible,
 select:focus-visible,
+input[type="range"]:focus-visible,
 a:focus-visible {
   outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
@@ -101,4 +102,14 @@ h3 {
 
 [hidden] {
   display: none !important;
+}
+
+.visually-hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
