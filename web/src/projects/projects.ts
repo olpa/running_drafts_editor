@@ -59,8 +59,9 @@ export function createProjects(
     target: Ref<ProjectLoad<T>>,
     fetch: () => Promise<T>,
     notFound: (error: unknown) => boolean,
+    keepVisible = false,
   ): Promise<void> {
-    target.value = { kind: "loading", slow: false };
+    if (!keepVisible) target.value = { kind: "loading", slow: false };
     const cancelSlow = scheduler.schedule(1_000, () => {
       if (generation === currentGeneration() && target.value.kind === "loading") {
         target.value = { kind: "loading", slow: true };
@@ -98,6 +99,7 @@ export function createProjects(
         detail,
         () => gateway.getProjectDetail(projectId),
         projectMissing,
+        detail.value.kind === "ready" && detail.value.value.id === projectId,
       );
     },
     clearDetail() {

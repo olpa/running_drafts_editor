@@ -1,72 +1,109 @@
 import type { ObjectDirective } from "vue";
 
+const focusableSelector =
+  "button, input, select, textarea, a[href], summary, [tabindex], [contenteditable]:not([contenteditable=false])";
+
+function canFocus(element: HTMLElement): boolean {
+  return (
+    element.isConnected &&
+    !element.matches(":disabled, input[type=hidden]") &&
+    !element.closest("[hidden], [inert]") &&
+    globalThis.getComputedStyle(element).visibility === "visible" &&
+    (element.checkVisibility?.() ?? true)
+  );
+}
+
+function tabbableControls(container: HTMLElement): HTMLElement[] {
+  return [...container.querySelectorAll<HTMLElement>(focusableSelector)]
+    .filter((element) => element.tabIndex >= 0 && canFocus(element))
+    .sort((a, b) => (a.tabIndex || Infinity) - (b.tabIndex || Infinity));
+}
+
 /** Browser adapter for a modal's focus, Escape, and background interaction. */
-export const modalFocus: ObjectDirective<HTMLElement, () => void> = {
-  mounted(element, binding) {
+export const modalFocus: ObjectDirective<HTMLElement> = {
+  mounted(element) {
     const previous = document.activeElement;
-    const blocked: { element: HTMLElement; inert: boolean }[] = [];
-    let current: HTMLElement | null = element;
-    while (current?.parentElement) {
-      for (const sibling of current.parentElement.children) {
-        if (sibling instanceof HTMLElement && sibling !== current) {
-          blocked.push({ element: sibling, inert: sibling.inert });
-          sibling.inert = true;
-        }
-      }
-      current = current.parentElement;
-      if (current === document.body) break;
-    }
-    const targets = () =>
-      [
-        ...element.querySelectorAll<HTMLElement>(
-          'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex="0"]',
-        ),
-      ].filter((target) => !target.closest("[hidden], [inert]"));
     const dialog = element.querySelector<HTMLElement>('[role="dialog"]');
     const focusDialog = () => dialog?.focus({ preventScroll: true });
+    const blocked = new Map<HTMLElement, boolean>();
+    const backgroundObserver = new MutationObserver(blockBackground);
+
+    function blockBackground(): void {
+      let current: HTMLElement | null = element;
+      while (current?.parentElement) {
+        for (const sibling of current.parentElement.children) {
+          if (sibling instanceof HTMLElement && sibling !== current && !blocked.has(sibling)) {
+            blocked.set(sibling, sibling.inert);
+            sibling.inert = true;
+          }
+        }
+        current = current.parentElement;
+        if (current === document.body) break;
+      }
+    }
+    blockBackground();
+    for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+      backgroundObserver.observe(parent, { childList: true });
+      if (parent === document.body) break;
+    }
+
     const keydown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
-        binding.value();
+        return;
       }
       if (event.key !== "Tab") return;
-      const available = targets();
-      const index = available.indexOf(document.activeElement as HTMLElement);
+      const controls = tabbableControls(element);
+      const index = controls.indexOf(document.activeElement as HTMLElement);
       const next = event.shiftKey
         ? index <= 0
-          ? available.length - 1
-          : index - 1
-        : (index + 1) % available.length;
+          ? controls.at(-1)
+          : controls[index - 1]
+        : controls[(index + 1) % controls.length];
       event.preventDefault();
-      available[next]?.focus();
+      if (next) next.focus();
+      else focusDialog();
+    };
+    const restoreModalFocus = (changes: MutationRecord[]) => {
+      const focused = document.activeElement;
+      if (!(focused instanceof HTMLElement) || !element.contains(focused)) {
+        focusDialog();
+        return;
+      }
+      if (
+        changes.some((change) => change.type === "attributes" && change.target.contains(focused)) &&
+        !canFocus(focused)
+      )
+        focusDialog();
+    };
+    const preserveBackdropFocus = (event: PointerEvent) => {
+      if (event.target === element) event.preventDefault();
     };
     element.addEventListener("keydown", keydown);
+    element.addEventListener("pointerdown", preserveBackdropFocus);
     focusDialog();
-    const observer = new MutationObserver(() => {
-      if (
-        !element.contains(document.activeElement) ||
-        (document.activeElement instanceof HTMLElement &&
-          document.activeElement.closest("[inert], [hidden]"))
-      ) {
-        focusDialog();
-      }
-    });
-    observer.observe(element, {
+    const contentObserver = new MutationObserver(restoreModalFocus);
+    contentObserver.observe(element, {
       subtree: true,
       childList: true,
       attributes: true,
-      attributeFilter: ["disabled", "hidden", "inert"],
+      attributeFilter: ["class", "disabled", "hidden", "inert", "style", "tabindex"],
     });
 
     cleanups.set(element, () => {
-      observer.disconnect();
+      contentObserver.disconnect();
+      backgroundObserver.disconnect();
       element.removeEventListener("keydown", keydown);
-      for (const item of blocked) item.element.inert = item.inert;
-      if (previous instanceof HTMLElement && previous.isConnected) {
-        previous.focus();
+      element.removeEventListener("pointerdown", preserveBackdropFocus);
+      for (const [sibling, wasInert] of blocked) sibling.inert = wasInert;
+      if (previous instanceof HTMLElement && canFocus(previous)) {
+        previous.focus({ preventScroll: true });
         return;
       }
-      document.querySelector<HTMLElement>('h1[tabindex="-1"], h2[tabindex="-1"]')?.focus();
+      const heading = [...document.querySelectorAll<HTMLElement>('main h1[tabindex="-1"]')].find(
+        canFocus,
+      );
+      heading?.focus({ preventScroll: true });
     });
   },
   unmounted(element) {

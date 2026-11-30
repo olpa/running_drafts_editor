@@ -69,7 +69,7 @@ const secured = computed(() => section.value?.securedMs || 0);
       <h2 id="project-recording-title" data-testid="project-title">{{ title }}</h2>
       <div class="record-controls">
         <div class="elapsed-controls">
-          <span data-testid="elapsed" aria-label="Elapsed recording time">{{
+          <span data-testid="elapsed" role="timer" aria-label="Elapsed recording time">{{
             formatClock(snapshot.elapsedMs)
           }}</span>
           <button
@@ -138,8 +138,11 @@ const secured = computed(() => section.value?.securedMs || 0);
         >Audio secured through {{ formatClock(secured).padStart(5, "0") }}</span
       >
     </div>
+    <span class="visually-hidden" role="status">{{
+      delayed ? "Upload delayed. Retrying." : ""
+    }}</span>
     <div v-if="delayed" class="delivery-delay">
-      <span role="status" data-testid="capture-delay">Upload delayed. Retrying.</span>
+      <span data-testid="capture-delay" aria-hidden="true">Upload delayed. Retrying.</span>
       <slot name="delay-action" />
     </div>
     <slot name="feedback" />

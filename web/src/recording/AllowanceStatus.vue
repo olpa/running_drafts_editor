@@ -11,6 +11,15 @@ const warning = computed(
     },
 );
 
+const warningAnnouncement = computed(() => {
+  const storage = warning.value.storageRemainingBytes !== null;
+  const duration = warning.value.durationRemainingMs !== null;
+  if (storage && duration) return "Storage and recording duration are nearly at their limits.";
+  if (storage) return "Stored audio is nearly at its limit.";
+  if (duration) return "This recording is nearly at its duration limit.";
+  return "";
+});
+
 function bytes(value: number): string {
   if (value >= 1024 * 1024) return `${(value / (1024 * 1024)).toFixed(1)} MiB`;
   if (value >= 1024) return `${Math.round(value / 1024)} KiB`;
@@ -29,7 +38,6 @@ function time(value: number): string {
     v-if="warning.storageRemainingBytes !== null || warning.durationRemainingMs !== null"
     class="allowance-status"
     data-testid="allowance-status"
-    role="status"
   >
     <strong>Audio allowance is nearly full.</strong>
     <span v-if="warning.storageRemainingBytes !== null" data-testid="storage-warning">
@@ -39,6 +47,7 @@ function time(value: number): string {
       This recording has approximately {{ time(warning.durationRemainingMs) }} remaining.
     </span>
   </div>
+  <p class="visually-hidden" role="status">{{ warningAnnouncement }}</p>
 </template>
 
 <style scoped>

@@ -70,10 +70,10 @@ watch(
 </script>
 
 <template>
-  <div v-modal-focus="() => undefined" class="capture-modal" data-testid="capture-modal">
+  <div v-modal-focus class="capture-modal" data-testid="capture-modal">
     <section role="dialog" aria-modal="true" aria-labelledby="capture-modal-title" tabindex="-1">
-      <header class="capture-modal-heading">
-        <h2 id="capture-modal-title">Recording</h2>
+      <div class="capture-modal-heading">
+        <h2 id="capture-modal-title">Capture</h2>
         <button
           v-if="mayClose && !microphoneAccess.takeoverRequested.value"
           type="button"
@@ -86,9 +86,8 @@ watch(
               : "Close"
           }}
         </button>
-      </header>
+      </div>
       <MicrophoneAccessPrompt />
-      <slot />
       <p v-if="discarded" role="status">
         {{
           acceptedIncomplete
@@ -97,6 +96,7 @@ watch(
         }}
       </p>
       <div v-else :inert="microphoneAccess.takeoverRequested.value || undefined">
+        <slot />
         <RecordingPanel single-run>
           <template #delay-action>
             <CaptureAlerts compact delay-sound-only />

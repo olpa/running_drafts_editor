@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { RouterView, useRoute, useRouter } from "vue-router";
 import { useProjects } from "../projects/projects.ts";
 import { useLeaveGuard } from "../recording/leave-guard.ts";
@@ -22,6 +22,7 @@ const projectNotFound = computed(
 );
 const modalOpen = ref(false);
 const discarded = ref(false);
+const captureAnnouncement = ref("");
 const removeNavigationGuard = router.beforeEach(() => !modalOpen.value);
 onBeforeUnmount(removeNavigationGuard);
 const targetProjectId = ref<string | undefined>();
@@ -30,6 +31,7 @@ function openCapture(projectId?: string): void {
   if (!recording.prepare(projectId)) return;
   targetProjectId.value = projectId;
   discarded.value = false;
+  captureAnnouncement.value = "";
   modalOpen.value = true;
   recording.start();
 }
@@ -37,6 +39,7 @@ function openCapture(projectId?: string): void {
 async function closeCapture(): Promise<void> {
   const projectId = recording.snapshot.value.project?.id ?? targetProjectId.value;
   if (recording.snapshot.value.starting && !recording.cancelStartup()) return;
+  const completed = recording.snapshot.value.sections.at(-1)?.completion === "succeeded";
   if (!recording.release()) return;
   modalOpen.value = false;
   discarded.value = false;
@@ -48,9 +51,12 @@ async function closeCapture(): Promise<void> {
       query: route.query,
       hash: route.hash,
     });
-    return;
+  } else if (projectId) {
+    await projects.loadProject(projectId);
   }
-  if (projectId) await projects.loadProject(projectId);
+  await nextTick();
+  if (completed && signedIn.value && !modalOpen.value)
+    captureAnnouncement.value = "Recording complete.";
 }
 
 function discardPending(confirmation: string): void {
@@ -71,6 +77,9 @@ watch([signedIn, recording.hasRetainedWork], ([authenticated, retained]) => {
 
 <template>
   <main v-if="signedIn">
+    <p class="visually-hidden" data-testid="capture-announcement" role="status">
+      {{ captureAnnouncement }}
+    </p>
     <AllowanceStatus v-if="route.name !== 'account' && !projectNotFound" />
     <div :data-testid="route.name === 'account' ? undefined : 'projects-workspace'">
       <RouterView v-slot="{ Component }">

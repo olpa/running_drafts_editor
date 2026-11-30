@@ -8,6 +8,7 @@ import { resolveProvider } from "../session/providers.ts";
 import { DEFAULT_CONFIG } from "../shared/config.ts";
 import { ApiError } from "../shared/http.ts";
 import type { AudioAssetSummary, ProjectSummary } from "../shared/project-types.ts";
+import { axe } from "../test-support/axe.ts";
 import type { UsageSnapshot } from "../usage/gateway.ts";
 import { createApplication, type Application, type ApplicationAdapters } from "./application.ts";
 
@@ -693,6 +694,24 @@ describe("application", () => {
     expect(document.activeElement).toBe(trigger);
   });
 
+  it("uses unique landmarks on Projects, Account, and during Capture", async () => {
+    const { application, root } = mountApplication();
+    await flushPromises();
+
+    const auditLandmarks = async () => {
+      const result = await axe(root, { runOnly: ["landmark-unique"] });
+      expect(result.violations).toEqual([]);
+    };
+    await auditLandmarks();
+    await application.router.push("/account");
+    await flushPromises();
+    await auditLandmarks();
+    await application.router.push("/projects");
+    await flushPromises();
+    await openNewCapture(root);
+    await auditLandmarks();
+  });
+
   it("keeps warning and Capture-alert actions inside the modal over one inert page copy", async () => {
     const { application, root } = mountApplication();
     await flushPromises();
@@ -739,6 +758,23 @@ describe("application", () => {
     expect(captures[0]!.disposed).toBe(true);
     expect(testId(root, "capture-modal")).toBeNull();
     expect(window.location.pathname).toBe("/projects/project-a");
+  });
+
+  it("returns focus to Record more while refreshing the same Project", async () => {
+    window.history.replaceState(null, "", "/projects/same-project");
+    const { root } = mountApplication();
+    await flushPromises();
+    const record = testId(root, "record-more")!;
+    record.focus();
+    record.click();
+    await flushPromises();
+    testId(root, "start")!.click();
+    await flushPromises();
+
+    expect(testId(root, "capture-modal")).toBeNull();
+    expect(document.activeElement).toBe(record);
+    expect(testId(root, "record-more")).toBe(record);
+    expect(testId(root, "capture-announcement")?.textContent).toBe("Recording complete.");
   });
 
   it("drops private Project data when the user signs out", async () => {
