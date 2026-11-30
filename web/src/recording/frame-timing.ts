@@ -30,6 +30,7 @@ export function transportFrameTiming(value: TransportFrameTiming): Readonly<Tran
 
 export interface FrameTiming {
   markFrameRequested(frameId: number, atMs: number): void;
+  startFrameTicks(): void;
   stopFrameTicks(): void;
   dispose(): void;
 }
@@ -45,6 +46,8 @@ export function createFrameTiming(options: {
   const pending = new Set<() => void>();
   let tick: (() => void) | null = null;
   let stopped = false;
+  let nextTickAt: number | null = null;
+  let pausedTickDelay: number | null = null;
   let disposed = false;
   function schedule(at: number, callback: () => void): () => void {
     const cancel = scheduler.schedule(at - scheduler.now(), () => {
@@ -54,20 +57,35 @@ export function createFrameTiming(options: {
     pending.add(cancel);
     return cancel;
   }
+  function scheduleTick(at: number): void {
+    if (tick) {
+      tick();
+      pending.delete(tick);
+    }
+    nextTickAt = at;
+    tick = schedule(at, () => {
+      tick = null;
+      nextTickAt = null;
+      options.onFrameTick();
+    });
+  }
   return {
+    startFrameTicks() {
+      if (disposed) return;
+      stopped = false;
+      scheduleTick(scheduler.now() + (pausedTickDelay ?? timing.intervalMs));
+      pausedTickDelay = null;
+    },
     markFrameRequested(frameId, atMs) {
       if (disposed) return;
       schedule(atMs + timing.secureDeadlineMs, () => options.onFrameDeadline(frameId));
       if (stopped) return;
-      tick?.();
-      if (tick) pending.delete(tick);
-      tick = schedule(atMs + timing.intervalMs, () => {
-        tick = null;
-        options.onFrameTick();
-      });
+      scheduleTick(atMs + timing.intervalMs);
     },
     stopFrameTicks() {
       stopped = true;
+      if (nextTickAt !== null) pausedTickDelay = Math.max(0, nextTickAt - scheduler.now());
+      nextTickAt = null;
       tick?.();
       if (tick) pending.delete(tick);
       tick = null;

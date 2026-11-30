@@ -15,9 +15,9 @@ afterEach(() => {
 });
 
 describe("page-lifetime sound configuration", () => {
-  it("assigns any retained candidate independently to all five CuePlayer meanings", () => {
+  it("assigns any retained candidate independently to each CuePlayer meaning", () => {
     for (const role of feedbackRoles) assignCandidate(role, "wood-tap");
-    expect(modifiedSoundAssignments()).toHaveLength(5);
+    expect(modifiedSoundAssignments()).toHaveLength(feedbackRoles.length);
     expect(
       Object.values(selectedSoundAssignments()).every((value) => value.id === "wood-tap"),
     ).toBe(true);

@@ -42,6 +42,9 @@ const IDLE_SNAPSHOT: RecordingSnapshot = {
   starting: false,
   canStart: false,
   capturing: false,
+  paused: false,
+  canPause: false,
+  microphoneHistory: [],
   elapsedMs: 0,
   hasUnsecuredAudio: false,
   hasPendingWork: false,
@@ -82,11 +85,17 @@ export interface ApplicationCapture {
   setSessionAccount(accountId: AccountId | null): void;
   /** Stop when capturing; otherwise start if the Session and Account allow it. */
   toggle(): void;
+  start(): void;
+  stop(): void;
+  pause(): void;
+  resumeCapture(): void;
+  cancelStartup(): boolean;
   setCueVolume(percent: number): void;
   uploadPendingAudio(sectionId: string): void;
   retryClose(sectionId: string): void;
   clearLog(): void;
   /** Confirmed explicit logout permanently releases all page-local recording work. */
+  discardPending(): boolean;
   discardAll(): void;
   /** Permanently finish the module. A temporary view removal must not call this. */
   dispose(): void;
@@ -115,7 +124,11 @@ export function createApplicationCapture(options: ApplicationCaptureOptions): Ap
     () => !!moduleAccountId.value && moduleAccountId.value === sessionAccountId.value,
   );
   const focused = computed(
-    () => snapshot.value.starting || snapshot.value.capturing || snapshot.value.finalizingCapture,
+    () =>
+      snapshot.value.starting ||
+      snapshot.value.capturing ||
+      snapshot.value.paused ||
+      snapshot.value.finalizingCapture,
   );
   const storageRemainingBytes = shallowRef<number | null>(null);
   const durationRemainingMs = shallowRef<number | null>(null);
@@ -154,7 +167,8 @@ export function createApplicationCapture(options: ApplicationCaptureOptions): Ap
           return;
         }
         const durationWarned =
-          current.capturing && current.elapsedMs >= usage.audioAssetDuration.warningAtMs;
+          (current.capturing || current.paused) &&
+          current.elapsedMs >= usage.audioAssetDuration.warningAtMs;
         if (durationWarned) {
           if (durationRemainingMs.value === null && (previous?.capturing ?? false)) {
             options.allowanceFeedback?.play("duration");
@@ -238,6 +252,17 @@ export function createApplicationCapture(options: ApplicationCaptureOptions): Ap
     ownershipWarning.value = "";
   }
 
+  function start(): void {
+    if (!snapshot.value.canStart || !options.authorizeStart() || !ownsCurrentSession.value) return;
+    cues.prepare();
+    void options.usage?.refresh();
+    void recorder.value?.start();
+  }
+
+  function stop(): void {
+    void recorder.value?.stop();
+  }
+
   clearLog();
 
   return {
@@ -288,17 +313,21 @@ export function createApplicationCapture(options: ApplicationCaptureOptions): Ap
       resetRecorder();
       if (accountId && workspaceOpen) startRecorder(accountId);
     },
+    start,
+    stop,
     toggle() {
-      const current = recorder.value;
-      if (snapshot.value.capturing) {
-        void current?.stop();
-        return;
-      }
-      if (!options.authorizeStart() || !ownsCurrentSession.value) return;
-      cues.prepare();
-      void options.usage?.refresh();
-      void current?.start();
+      if (snapshot.value.capturing || snapshot.value.paused) stop();
+      else start();
     },
+    pause() {
+      if (ownsCurrentSession.value) recorder.value?.pause();
+    },
+    resumeCapture() {
+      if (!ownsCurrentSession.value) return;
+      cues.prepare();
+      recorder.value?.resumeCapture();
+    },
+    cancelStartup: () => recorder.value?.cancelStartup() ?? false,
     setCueVolume(percent) {
       if (!Number.isFinite(percent) || percent < 0 || percent > 100 || percent % 10 !== 0) return;
       cues.setVolume(percent);
@@ -314,6 +343,18 @@ export function createApplicationCapture(options: ApplicationCaptureOptions): Ap
       if (ownsCurrentSession.value) recorder.value?.retryClose(sectionId);
     },
     clearLog,
+    discardPending() {
+      if (
+        focused.value ||
+        !snapshot.value.sections.some(
+          (section) => section.hasUnsecuredAudio && section.deliveryNeedsAction,
+        )
+      )
+        return false;
+      if (ownsCurrentSession.value) recorder.value?.discard();
+      resetRecorder();
+      return true;
+    },
     discardAll() {
       if (ownsCurrentSession.value) recorder.value?.discard();
       workspaceOpen = false;

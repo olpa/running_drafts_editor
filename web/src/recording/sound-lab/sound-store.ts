@@ -4,6 +4,7 @@ import { candidate, candidates } from "./candidates.ts";
 
 export const feedbackRoles: readonly FeedbackRole[] = [
   "capture-started",
+  "capture-paused",
   "healthy-heartbeat",
   "allowance-warning",
   "problem",
@@ -12,6 +13,7 @@ export const feedbackRoles: readonly FeedbackRole[] = [
 
 export const feedbackRoleNames: Record<FeedbackRole, string> = {
   "capture-started": "Capture-started",
+  "capture-paused": "Capture paused",
   "healthy-heartbeat": "Healthy heartbeat",
   "allowance-warning": "Allowance warning",
   problem: "Problem",
@@ -20,6 +22,7 @@ export const feedbackRoleNames: Record<FeedbackRole, string> = {
 
 const productionIds: Record<FeedbackRole, string> = {
   "capture-started": productionSoundAssignments["capture-started"].id,
+  "capture-paused": productionSoundAssignments["capture-paused"].id,
   "healthy-heartbeat": productionSoundAssignments["healthy-heartbeat"].id,
   "allowance-warning": productionSoundAssignments["allowance-warning"].id,
   problem: productionSoundAssignments.problem.id,

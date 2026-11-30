@@ -39,6 +39,11 @@ export interface SectionSnapshot {
   readonly audioAssetId: string;
   readonly position: number;
   readonly capturing: boolean;
+  readonly paused: boolean;
+  readonly deliveryNeedsAction: boolean;
+  readonly stoppedUnexpectedly: boolean;
+  readonly missingAudio: boolean;
+  readonly canAcceptIncomplete: boolean;
   readonly finalizingCapture: boolean;
   readonly elapsedMs: number;
   readonly securedMs: number;
@@ -65,6 +70,9 @@ export interface RecordingSnapshot {
   readonly starting: boolean;
   readonly canStart: boolean;
   readonly capturing: boolean;
+  readonly paused: boolean;
+  readonly canPause: boolean;
+  readonly microphoneHistory: readonly number[];
   readonly elapsedMs: number;
   readonly hasUnsecuredAudio: boolean;
   readonly hasPendingWork: boolean;
@@ -87,6 +95,9 @@ export interface Project {
   readonly context: Readonly<ProjectRecordingContext>;
   start(): Promise<void>;
   stop(): Promise<void>;
+  pause(): void;
+  resumeCapture(): void;
+  cancelStartup(): boolean;
   uploadPendingAudio(sectionId: string): void;
   retryClose(sectionId: string): void;
   suspendForAuthentication(): void;
@@ -134,7 +145,8 @@ export function createProject(
       !disposed.value &&
       !authenticationSuspended.value &&
       !starting.value &&
-      !active.value?.snapshot.value.capturing,
+      !active.value?.snapshot.value.capturing &&
+      !active.value?.snapshot.value.paused,
   );
   const snapshot = computed<RecordingSnapshot>(() => {
     const views = sections.value.map((section) => section.snapshot.value);
@@ -143,6 +155,9 @@ export function createProject(
       starting: starting.value,
       canStart: canStart.value,
       capturing: active.value?.snapshot.value.capturing ?? false,
+      paused: active.value?.snapshot.value.paused ?? false,
+      canPause: active.value?.captureAndDelivery.view.value.canPause ?? false,
+      microphoneHistory: active.value?.captureAndDelivery.view.value.microphoneHistory ?? [],
       elapsedMs: active.value?.snapshot.value.elapsedMs ?? 0,
       hasUnsecuredAudio: views.some((view) => view.hasUnsecuredAudio),
       hasPendingWork:
@@ -229,7 +244,7 @@ export function createProject(
     try {
       await workflow.start(async () => {
         const projectId = await ensureProject();
-        if (disposed.value || authenticationSuspended.value)
+        if (disposed.value || authenticationSuspended.value || preparing !== workflow)
           throw new Error("Capture start was cancelled.");
         sectionCreationKey ??= uuid();
         const created = await gateway.createSection(projectId, sectionCreationKey);
@@ -244,7 +259,7 @@ export function createProject(
       }
     } finally {
       if (preparing === workflow) preparing = null;
-      starting.value = false;
+      if (!preparing) starting.value = false;
     }
   }
   if (context.projectId) {
@@ -257,6 +272,14 @@ export function createProject(
     context,
     start,
     stop: () => active.value?.captureAndDelivery.stop() ?? Promise.resolve(),
+    pause: () => active.value?.captureAndDelivery.pause(),
+    resumeCapture: () => active.value?.captureAndDelivery.resumeCapture(),
+    cancelStartup() {
+      if (!starting.value || !preparing?.cancelStartup()) return false;
+      preparing = null;
+      starting.value = false;
+      return true;
+    },
     uploadPendingAudio(sectionId) {
       sections.value
         .find((section) => section.created.sectionId === sectionId)

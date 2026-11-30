@@ -50,9 +50,10 @@ moment it is created, even before transcription exists. Its order is stable.
 
 **Audio Asset**:
 The backend representation of the encoded audio stream produced by one
-continuous recorder run. It receives that stream's ordered transport frames.
-Ending browser capture does not itself seal the Audio Asset; a later recorder
-run creates a new Section and Audio Asset.
+recorder run. It receives that stream's ordered transport frames. Pausing and
+resuming the same run preserves the Audio Asset. Ending browser capture does
+not itself seal the Audio Asset; a later recorder run creates a new Section
+and Audio Asset.
 
 **Unfinished Audio Asset**:
 An Audio Asset that is not sealed. Its originating Capture may still exist or

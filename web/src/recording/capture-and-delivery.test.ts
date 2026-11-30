@@ -73,6 +73,8 @@ class Microphone implements MicrophoneCapture {
       data: new Blob(["audio"]),
     });
   }
+  pause(): void {}
+  resume(): void {}
   async stop(): Promise<void> {
     this.stops++;
     if (this.stalledStop) return this.stopping.promise;
@@ -105,6 +107,7 @@ function harness(config: { frameIntervalMs?: number; secureDeadlineMs?: number }
   }[] = [];
   let closeFailures = 0;
   let completeCount = 0;
+  let interruptCount = 0;
   let created = 0;
   let startupFailure = false;
   let permissionFailure = false;
@@ -140,6 +143,7 @@ function harness(config: { frameIntervalMs?: number; secureDeadlineMs?: number }
       return sealed("completed");
     },
     async interrupt() {
+      interruptCount++;
       if (closeFailures-- > 0) throw new Error("sealing failed");
       return sealed("interrupted");
     },
@@ -207,6 +211,9 @@ function harness(config: { frameIntervalMs?: number; secureDeadlineMs?: number }
     failPermission() {
       permissionFailure = true;
     },
+    get interruptCount() {
+      return interruptCount;
+    },
     get completeCount() {
       return completeCount;
     },
@@ -214,6 +221,74 @@ function harness(config: { frameIntervalMs?: number; secureDeadlineMs?: number }
 }
 
 describe("CaptureAndDelivery", () => {
+  it("stops frame ticks while paused and restarts them on the same run", async () => {
+    const { scheduler, microphones, create, requests, sounds } = harness();
+    const workflow = create();
+    await workflow.start(async () => ({
+      sectionId: "section",
+      audioAssetId: "asset",
+      position: 0,
+    }));
+    await scheduler.advanceBy(1000);
+    workflow.pause();
+    const pausedTime = workflow.view.value.elapsedMs;
+    await scheduler.advanceBy(10_000);
+    expect(workflow.view.value.paused).toBe(true);
+    expect(workflow.view.value.elapsedMs).toBe(pausedTime);
+    expect(requests).toHaveLength(0);
+    workflow.resumeCapture();
+    await scheduler.advanceBy(3_999);
+    expect(requests).toHaveLength(0);
+    await scheduler.advanceBy(1);
+    expect(requests).toHaveLength(1);
+    expect(microphones).toHaveLength(1);
+    expect(workflow.view.value.elapsedMs).toBe(pausedTime + 4_000);
+    expect(sounds).toEqual(["capture-started", "capture-paused", "capture-started"]);
+  });
+
+  it("preserves recent microphone history through repeated pauses", async () => {
+    const run = harness();
+    const workflow = await run.start();
+    const microphone = run.microphones[0]!;
+    microphone.level = { averagePercent: 70, peakPercent: 70 };
+    await run.scheduler.advanceBy(200);
+
+    for (const nextLevel of [35, 50]) {
+      const history = workflow.view.value.microphoneHistory;
+      workflow.pause();
+      microphone.level = null;
+      await run.scheduler.advanceBy(10_000);
+      expect(workflow.view.value.microphoneHistory).toEqual(history);
+
+      workflow.resumeCapture();
+      expect(workflow.view.value.microphoneHistory).toEqual(history);
+      microphone.level = { averagePercent: nextLevel, peakPercent: nextLevel };
+      await run.scheduler.advanceBy(100);
+      expect(workflow.view.value.microphoneHistory).toEqual([...history, nextLevel]);
+    }
+
+    const history = workflow.view.value.microphoneHistory;
+    workflow.pause();
+    workflow.resumeCapture();
+    workflow.pause();
+    workflow.resumeCapture();
+    expect(workflow.view.value.microphoneHistory).toEqual(history);
+  });
+
+  it("finalizes from Pause without resuming the recorder", async () => {
+    const run = harness();
+    const workflow = await run.start();
+    await run.scheduler.advanceBy(1200);
+    workflow.pause();
+    await run.scheduler.advanceBy(5000);
+    await workflow.stop();
+    expect(workflow.view.value.elapsedMs).toBe(1200);
+    expect(run.microphones[0]?.stops).toBe(1);
+    expect(run.sounds).toEqual(["capture-started", "capture-paused"]);
+    await run.secure(0);
+    expect(workflow.view.value.completion).toBe("succeeded");
+  });
+
   it("samples, decays, holds, and clears microphone level without controlling Capture", async () => {
     const h = harness();
     const workflow = await h.start();
@@ -331,6 +406,31 @@ describe("CaptureAndDelivery", () => {
     expect(h.events.filter((e) => e.type === "transportFrameOverdue")).toHaveLength(2);
     expect(h.completeCount).toBe(0);
   });
+  it("seals an interrupted paused run once a late acknowledgement drains the queue", async () => {
+    const h = harness();
+    const workflow = await h.start();
+    h.microphones[0]!.finalBlob = false;
+    await h.scheduler.advanceBy(5_000);
+    workflow.pause();
+    await h.scheduler.advanceBy(30_000);
+    expect(h.requests).toHaveLength(4);
+    h.requests[3]!.result.reject(new Error("Last retry failed"));
+    await settle();
+
+    expect(workflow.view.value.stoppedUnexpectedly).toBe(true);
+    expect(workflow.view.value.canUploadPending).toBe(true);
+    expect(h.interruptCount).toBe(0);
+
+    await h.secure(0);
+    await h.secure(1);
+    expect(workflow.view.value.securedMs).toBe(5_000);
+    expect(workflow.view.value.hasUnsecuredAudio).toBe(false);
+    expect(workflow.view.value.awaitingSeal).toBe(false);
+    expect(h.interruptCount).toBe(1);
+    expect(h.completeCount).toBe(0);
+    expect(h.sounds).not.toContain("capture-completed");
+  });
+
   it("retries once before allowing the second frame and interrupting stalled Capture", async () => {
     const h = harness();
     await h.start();

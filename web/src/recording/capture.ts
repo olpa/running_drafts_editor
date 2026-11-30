@@ -16,6 +16,8 @@ export interface FrameSource {
   start(onFrame: (frame: TransportFrame) => void): Promise<void>;
   /** Request the current Transport frame; Blob delivery may happen later. */
   requestFrame(): void;
+  pause?(): void;
+  resume?(): void;
   /** Resolves after the final data event and recorder stop event. */
   stop(): Promise<void>;
 }
@@ -69,6 +71,8 @@ export class MediaRecorderFrameSource implements FrameSource {
   private readonly recorder: MediaRecorder;
   private state: SourceState = "ready";
   private startedAt = 0;
+  private pausedAt: number | null = null;
+  private pausedMs = 0;
   private seq = -1;
   private lastEndMs = 0;
   private onFrame: ((frame: TransportFrame) => void) | null = null;
@@ -84,7 +88,10 @@ export class MediaRecorderFrameSource implements FrameSource {
 
   private readonly dataAvailable = (event: BlobEvent): void => {
     if (this.state === "terminal" || event.data.size === 0) return;
-    const endMs = Math.max(this.lastEndMs + 1, Math.round(this.now() - this.startedAt));
+    const endMs = Math.max(
+      this.lastEndMs + 1,
+      Math.round((this.pausedAt ?? this.now()) - this.startedAt - this.pausedMs),
+    );
     this.onFrame?.({
       seq: ++this.seq,
       startMs: this.lastEndMs,
@@ -148,6 +155,17 @@ export class MediaRecorderFrameSource implements FrameSource {
   requestFrame(): void {
     if (this.state !== "recording") return;
     this.recorder.requestData();
+  }
+
+  pause(): void {
+    this.recorder.pause();
+    this.pausedAt = this.now();
+  }
+
+  resume(): void {
+    this.recorder.resume();
+    if (this.pausedAt !== null) this.pausedMs += this.now() - this.pausedAt;
+    this.pausedAt = null;
   }
 
   stop(): Promise<void> {
@@ -439,6 +457,8 @@ export async function openMicrophoneCapture(options: CaptureOptions): Promise<Mi
         void level?.start();
       },
       requestFrame: () => source!.requestFrame(),
+      pause: () => source!.pause(),
+      resume: () => source!.resume(),
       stop: () => source!.stop(),
       readLevel: () => level?.read() ?? null,
       inputSettings() {

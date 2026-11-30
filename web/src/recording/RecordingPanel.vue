@@ -10,118 +10,139 @@ const snapshot = recording.snapshot;
 const idle = computed(() => !recording.hasRecorder.value);
 const busyStarting = computed(() => snapshot.value.starting);
 
+const props = defineProps<{ singleRun?: boolean }>();
+const section = computed(() => snapshot.value.sections.at(-1));
+const stopped = computed(
+  () =>
+    !snapshot.value.capturing && !snapshot.value.paused && !busyStarting.value && !!section.value,
+);
 const mode = computed(() => {
-  if (idle.value) return "start";
-  if (snapshot.value.capturing) return "stop";
+  if (snapshot.value.capturing || snapshot.value.paused) return "stop";
   if (busyStarting.value) return "busy";
   return snapshot.value.sections.length ? "start-new" : "start";
 });
 const label = computed(() => {
-  if (idle.value) return "Start";
-  if (snapshot.value.capturing) return "Stop current recording to start new";
   if (busyStarting.value) return "Starting…";
+  if (props.singleRun && snapshot.value.startProblem) return "Retry";
   return snapshot.value.sections.length ? "Start new recording" : "Start";
 });
 const message = computed(() => {
-  if (idle.value) return "Sign in to start capture.";
-  if (snapshot.value.capturing) return "Capture is active. Speak now.";
-  if (busyStarting.value) return "Preparing microphone capture. Please wait.";
-  return snapshot.value.sections.length
-    ? "Ready to capture another recording."
-    : "Press Start when you are ready to capture audio.";
+  if (busyStarting.value) return "Getting the microphone ready. Wait to speak.";
+  if (snapshot.value.capturing) return "Recording";
+  if (snapshot.value.paused) return "Paused · audio isn’t being recorded";
+  if (snapshot.value.startProblem) return "Recording could not start";
+  const current = section.value;
+  if (!current) return idle.value ? "Sign in to start recording." : "Ready to start recording.";
+  if (current.missingAudio)
+    return current.deliveryNeedsAction
+      ? "Recording stopped. Some audio could not be collected."
+      : "Some audio could not be collected. Uploading the remaining audio.";
+  if (current.finalizingCapture || (current.hasUnsecuredAudio && !current.deliveryNeedsAction))
+    return "Recording stopped. Uploading final audio.";
+  if (current.hasUnsecuredAudio) return "Recording stopped. Unsecured audio is still in this tab.";
+  if (current.canRetryClose || current.canRetryCompletion)
+    return "Audio secured. Finalization failed.";
+  if (current.awaitingSeal) return "Audio secured. Finalizing recording…";
+  if (current.stoppedUnexpectedly || current.problem)
+    return "Recording stopped. Finalization complete.";
+  return current.completion === "succeeded" ? "Recording complete" : "Recording stopped";
 });
 const disabled = computed(() => {
   if (idle.value) return true;
-  if (snapshot.value.capturing) return false;
-  if (busyStarting.value) return true;
-  return !snapshot.value.canStart || !recording.ownsCurrentSession.value;
+  return busyStarting.value || !snapshot.value.canStart || !recording.ownsCurrentSession.value;
 });
-const title = computed(
-  () => (idle.value ? undefined : snapshot.value.project?.title) ?? "New Project",
-);
-const elapsed = computed(() => (idle.value ? 0 : snapshot.value.elapsedMs));
+const title = computed(() => snapshot.value.project?.title ?? "New Project");
 const microphoneLevel = computed(() => snapshot.value.microphoneLevel);
 const microphoneValue = computed(() => microphoneLevel.value?.valuePercent ?? 0);
-const microphonePeak = computed(() => microphoneLevel.value?.peakPercent ?? 0);
+const delayed = computed(
+  () =>
+    !!section.value?.overdueFrames.length &&
+    !section.value.deliveryNeedsAction &&
+    (snapshot.value.capturing || snapshot.value.paused || section.value.hasUnsecuredAudio),
+);
+const secured = computed(() => section.value?.securedMs || 0);
 </script>
 
 <template>
   <section aria-labelledby="project-recording-title">
     <header class="toolbar">
       <h2 id="project-recording-title" data-testid="project-title">{{ title }}</h2>
-      <button
-        type="button"
-        class="primary primary-control"
-        data-testid="start"
-        :data-mode="mode"
-        :disabled="disabled"
-        @click="recording.toggle()"
-      >
-        {{ label }}
-      </button>
-      <span data-testid="elapsed" aria-label="Elapsed capture time">{{
-        formatClock(elapsed)
-      }}</span>
+      <div class="record-controls">
+        <div class="elapsed-controls">
+          <span data-testid="elapsed" aria-label="Elapsed recording time">{{
+            formatClock(snapshot.elapsedMs)
+          }}</span>
+          <button
+            v-if="snapshot.canPause || snapshot.paused"
+            type="button"
+            class="recording-action"
+            @click="snapshot.paused ? recording.resumeCapture() : recording.pause()"
+          >
+            <span :class="snapshot.paused ? 'play-icon' : 'pause-icon'" aria-hidden="true"></span>
+            {{ snapshot.paused ? "Resume recording" : "Pause" }}
+          </button>
+        </div>
+        <button
+          v-if="mode === 'stop'"
+          type="button"
+          class="recording-action stop-control"
+          data-testid="start"
+          data-mode="stop"
+          @click="recording.stop()"
+        >
+          <span class="stop-icon" aria-hidden="true"></span>
+          Stop recording
+        </button>
+        <button
+          v-else-if="!singleRun || !stopped || (snapshot.startProblem && !snapshot.hasPendingWork)"
+          type="button"
+          data-testid="start"
+          :data-mode="mode"
+          :disabled="disabled"
+          @click="recording.start()"
+        >
+          {{ label }}
+        </button>
+      </div>
     </header>
     <div
       class="capture-indicator"
       data-testid="capture-indicator"
       :data-capturing="String(snapshot.capturing)"
-      role="status"
     >
-      <span class="capture-dot" aria-hidden="true"></span>
-      <span data-testid="capture-message">{{ message }}</span>
+      <div
+        v-if="snapshot.capturing"
+        class="microphone-history"
+        data-testid="microphone-level"
+        role="meter"
+        aria-label="Recent microphone activity"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        :aria-valuenow="microphoneValue"
+        :data-active="String(!!microphoneLevel)"
+      >
+        <span
+          v-for="(sample, index) in snapshot.microphoneHistory"
+          :key="index"
+          aria-hidden="true"
+          :style="{ '--level': sample + '%' }"
+        ></span>
+      </div>
+      <div v-else class="microphone-off" data-testid="microphone-off" aria-hidden="true">
+        <span v-for="index in 12" :key="index"><i></i></span>
+      </div>
+      <span class="capture-message" data-testid="capture-message" role="status">{{ message }}</span>
     </div>
-    <section class="audio-confidence" aria-label="Capture audio feedback">
-      <div class="cue-volume">
-        <label for="cue-volume">Cue volume</label>
-        <input
-          id="cue-volume"
-          type="range"
-          min="0"
-          max="100"
-          step="10"
-          :value="recording.cueVolumePercent.value"
-          data-testid="cue-volume"
-          @input="recording.setCueVolume(Number(($event.target as HTMLInputElement).value))"
-        />
-        <output for="cue-volume" aria-hidden="true" data-testid="cue-volume-value">
-          {{ recording.cueVolumePercent.value }}%
-        </output>
-      </div>
-      <div class="microphone-level">
-        <div class="microphone-level-heading">
-          <span id="microphone-level-label">Microphone level</span>
-          <span aria-hidden="true" data-testid="microphone-level-value">
-            {{ microphoneLevel ? `${microphoneValue}%` : "—%" }}
-          </span>
-        </div>
-        <div
-          class="microphone-level-track"
-          role="meter"
-          aria-labelledby="microphone-level-label"
-          aria-valuemin="0"
-          aria-valuemax="100"
-          :aria-valuenow="microphoneValue"
-          :aria-valuetext="microphoneLevel ? `${microphoneValue}%` : 'Inactive'"
-          :aria-disabled="!microphoneLevel"
-          :data-active="String(!!microphoneLevel)"
-          data-testid="microphone-level"
-        >
-          <span
-            class="microphone-level-fill"
-            aria-hidden="true"
-            :style="{ width: `${microphoneValue}%` }"
-          ></span>
-          <span
-            v-if="microphoneLevel"
-            class="microphone-level-peak"
-            aria-hidden="true"
-            :style="{ left: `min(calc(100% - 2px), ${microphonePeak}%)` }"
-          ></span>
-        </div>
-      </div>
-    </section>
+    <div class="secured-status">
+      <span v-if="secured" data-testid="secured-through"
+        >Audio secured through {{ formatClock(secured).padStart(5, "0") }}</span
+      >
+    </div>
+    <div v-if="delayed" class="delivery-delay">
+      <span role="status" data-testid="capture-delay">Upload delayed. Retrying.</span>
+      <slot name="delay-action" />
+    </div>
+    <slot name="feedback" />
     <p
       class="start-problem"
       data-testid="start-problem"
@@ -147,53 +168,104 @@ const microphonePeak = computed(() => microphoneLevel.value?.peakPercent ?? 0);
       aria-label="Recording sections"
     >
       <SectionCard
-        v-for="section in snapshot.sections"
-        :key="section.sectionId"
-        :section="section"
-        @upload-pending="recording.uploadPendingAudio(section.sectionId)"
-        @retry-close="recording.retryClose(section.sectionId)"
+        v-for="recordedSection in snapshot.sections"
+        :key="recordedSection.sectionId"
+        :compact="singleRun"
+        :section="recordedSection"
+        @upload-pending="recording.uploadPendingAudio(recordedSection.sectionId)"
+        @retry-close="recording.retryClose(recordedSection.sectionId)"
       />
     </div>
+    <slot name="recovery-actions" />
+    <footer class="audio-feedback">
+      <div class="cue-volume">
+        <label for="cue-volume">Cue sound volume</label>
+        <input
+          id="cue-volume"
+          type="range"
+          min="0"
+          max="100"
+          step="10"
+          :value="recording.cueVolumePercent.value"
+          data-testid="cue-volume"
+          @input="recording.setCueVolume(Number(($event.target as HTMLInputElement).value))"
+        />
+        <output for="cue-volume" aria-hidden="true" data-testid="cue-volume-value">
+          {{ recording.cueVolumePercent.value }}%
+        </output>
+      </div>
+    </footer>
   </section>
 </template>
 
 <style scoped>
-.toolbar {
+.toolbar,
+.record-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.65rem;
 }
 .toolbar h2 {
-  flex: 1 1 12rem;
+  flex: 1 1 10rem;
   margin: 0;
 }
 .toolbar [data-testid="elapsed"] {
-  margin-left: auto;
+  font-size: 1.75rem;
   font-variant-numeric: tabular-nums;
+  font-weight: 700;
 }
-.primary-control {
-  transition:
-    background-color 180ms ease,
-    border-color 180ms ease,
-    color 180ms ease,
-    transform 180ms ease;
+.record-controls {
+  flex-basis: 100%;
+  column-gap: 1.25rem;
+  justify-content: space-between;
 }
-.primary-control[data-mode="stop"] {
-  border-color: var(--danger);
-  background: var(--danger);
-  transform: scale(1.02);
+@media (max-width: 36rem) {
+  .elapsed-controls {
+    flex-basis: 100%;
+  }
 }
-.capture-indicator {
+.stop-control {
+  margin-inline-start: auto;
+}
+.elapsed-controls {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  margin-top: 1rem;
-  padding: 1rem;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.recording-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+}
+.pause-icon {
+  inline-size: 0.62em;
+  block-size: 0.72em;
+  border-inline: 0.19em solid currentColor;
+}
+.stop-icon {
+  inline-size: 0.64em;
+  block-size: 0.64em;
+  background: currentColor;
+}
+.play-icon {
+  inline-size: 0;
+  block-size: 0;
+  border-block: 0.4em solid transparent;
+  border-inline-start: 0.65em solid currentColor;
+}
+.capture-indicator {
+  position: relative;
+  display: grid;
+  grid-template-rows: minmax(1.25em, 1fr) auto;
+  block-size: 6.5em;
+  overflow: hidden;
+  margin-top: 0.75rem;
+  padding: 0.5rem 0.75rem;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: #f8fafc;
-  color: #334155;
   font-weight: 650;
 }
 .capture-indicator[data-capturing="true"] {
@@ -201,100 +273,88 @@ const microphonePeak = computed(() => microphoneLevel.value?.peakPercent ?? 0);
   background: #f0f9f4;
   color: #166534;
 }
-.capture-dot {
-  flex: 0 0 0.75rem;
-  height: 0.75rem;
-  border-radius: 50%;
-  background: currentcolor;
-}
-.audio-confidence {
-  display: grid;
-  grid-template-columns: minmax(12rem, 1fr) minmax(12rem, 1fr);
-  gap: 1rem 1.5rem;
-  margin-top: 1rem;
-  padding: 1rem;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-}
-.cue-volume,
-.microphone-level {
-  display: grid;
-  gap: 0.5rem;
-}
-.cue-volume {
-  grid-template-columns: 1fr auto;
+.microphone-history,
+.microphone-off {
+  display: flex;
   align-items: center;
+  justify-content: end;
+  gap: 0.25%;
+  overflow: hidden;
 }
-.cue-volume input {
-  grid-column: 1 / -1;
+.microphone-history span {
+  flex: 0 0 1%;
+  height: max(2px, var(--level));
+  border-radius: 2px;
+  background: currentColor;
+}
+.microphone-off {
+  justify-content: space-between;
+  gap: 0.6rem;
+  color: var(--muted);
+}
+.microphone-off span {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 0 0 1.25rem;
+  height: 1.3rem;
+}
+.microphone-off i {
+  width: 0.45rem;
+  height: 0.75rem;
+  margin-bottom: 0.2rem;
+  border-radius: 0.5rem;
+  background: currentColor;
+  box-shadow: 0 0.25rem 0 -0.12rem currentColor;
+}
+.microphone-off span::after {
+  position: absolute;
+  top: 50%;
+  left: 0;
   width: 100%;
-  margin: 0;
+  height: 2px;
+  transform: rotate(-45deg);
+  background: currentColor;
+  content: "";
 }
-.cue-volume output,
-.microphone-level-heading span:last-child {
+.capture-message {
+  align-self: end;
+}
+.secured-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  min-height: 1.6rem;
+  padding-top: 0.25rem;
   font-variant-numeric: tabular-nums;
 }
-.microphone-level-heading {
+.delivery-delay {
   display: flex;
-  justify-content: space-between;
-  gap: 1rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #e6b188;
+  border-radius: 8px;
+  background: #fff4eb;
+  color: #79381b;
 }
-.microphone-level-track {
-  position: relative;
-  height: 1rem;
-  overflow: hidden;
-  border: 1px solid #64748b;
-  border-radius: 999px;
-  background: #e2e8f0;
-}
-.microphone-level-track[data-active="false"] {
-  border-style: dashed;
-  opacity: 0.55;
-}
-.microphone-level-fill {
-  display: block;
-  height: 100%;
-  background: #475569;
-}
-.microphone-level-peak {
-  position: absolute;
-  inset-block: 0;
-  width: 2px;
-  background: #0f172a;
-}
-.start-problem {
+.section-deliveries:not(:empty) {
   margin-top: 0.75rem;
-  padding: 0.75rem;
-  border-left: 4px solid var(--danger);
-  background: #fff7f7;
-  color: #9f2222;
 }
-.ownership-warning {
-  padding: 0.75rem;
-  border-left: 4px solid var(--danger);
-  background: #fff7f7;
-  color: #9f2222;
+.audio-feedback {
+  margin-top: 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
 }
-.section-deliveries {
-  display: grid;
+.cue-volume {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 0.5rem;
-  margin: 1rem 0 0;
-  padding: 0;
 }
-@media (max-width: 560px) {
-  .toolbar {
-    align-items: stretch;
-  }
-  .toolbar > * {
-    flex: 1 1 auto;
-  }
-  .audio-confidence {
-    grid-template-columns: 1fr;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .primary-control {
-    transition: none;
-  }
+.start-problem,
+.ownership-warning {
+  color: var(--danger);
 }
 </style>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
 import CaptureAlerts from "../alerts/CaptureAlerts.vue";
 import AllowanceFeedback from "../alerts/AllowanceFeedback.vue";
 import AllowanceStatus from "./AllowanceStatus.vue";
@@ -9,42 +9,119 @@ import { useApplicationCapture } from "./application-capture.ts";
 import { useMicrophoneAccess } from "./microphone-access.ts";
 import { modalFocus as vModalFocus } from "./modal-focus.ts";
 
-defineEmits<{ close: []; discard: [] }>();
+const props = defineProps<{ discarded?: boolean; autoClose?: boolean }>();
+const emit = defineEmits<{ close: []; discard: [confirmation: string] }>();
 
 const recording = useApplicationCapture();
 const microphoneAccess = useMicrophoneAccess();
-const mayClose = computed(() => !recording.focused.value && !recording.hasRetainedWork.value);
+const snapshot = recording.snapshot;
+const section = computed(() => snapshot.value.sections.at(-1));
+const mayClose = computed(
+  () =>
+    props.discarded ||
+    snapshot.value.starting ||
+    (!recording.focused.value && !recording.hasRetainedWork.value),
+);
+const mayDiscard = computed(
+  () =>
+    !!section.value?.hasUnsecuredAudio &&
+    section.value.deliveryNeedsAction &&
+    !recording.focused.value,
+);
+const acceptedIncomplete = ref(false);
+function requestDiscard(): void {
+  acceptedIncomplete.value = section.value?.canAcceptIncomplete ?? false;
+  emit(
+    "discard",
+    acceptedIncomplete.value
+      ? "Accept the incomplete recording? Audio that could not be collected will be left out. Secured audio will be kept."
+      : "Discard unsecured audio from this tab? This cannot be undone.",
+  );
+}
+let requiresDismissal = false;
+watch(
+  snapshot,
+  (current) => {
+    const latest = current.sections.at(-1);
+    if (
+      current.startProblem ||
+      latest?.stoppedUnexpectedly ||
+      latest?.deliveryNeedsAction ||
+      latest?.canRetryCompletion ||
+      latest?.canRetryClose
+    )
+      requiresDismissal = true;
+  },
+  { immediate: true, flush: "sync" },
+);
+watch(
+  snapshot,
+  (current) => {
+    if (
+      props.autoClose &&
+      !requiresDismissal &&
+      !recording.hasRetainedWork.value &&
+      current.sections.at(-1)?.completion === "succeeded"
+    )
+      emit("close");
+  },
+  { flush: "post" },
+);
 </script>
 
 <template>
   <div v-modal-focus="() => undefined" class="capture-modal" data-testid="capture-modal">
-    <section role="dialog" aria-modal="true" aria-labelledby="capture-modal-title">
+    <section role="dialog" aria-modal="true" aria-labelledby="capture-modal-title" tabindex="-1">
       <header class="capture-modal-heading">
-        <h2 id="capture-modal-title">Capture audio</h2>
+        <h2 id="capture-modal-title">Recording</h2>
         <button
           v-if="mayClose && !microphoneAccess.takeoverRequested.value"
           type="button"
           data-testid="close-capture"
           @click="$emit('close')"
         >
-          {{ recording.snapshot.value.sections.length === 0 ? "Cancel" : "Close" }}
+          {{
+            !discarded && (snapshot.starting || (!section && !snapshot.startProblem))
+              ? "Cancel"
+              : "Close"
+          }}
         </button>
       </header>
       <MicrophoneAccessPrompt />
-      <div :inert="microphoneAccess.takeoverRequested.value">
-        <CaptureAlerts />
-        <AllowanceStatus />
-        <AllowanceFeedback />
-        <RecordingPanel />
-        <button
-          v-if="recording.hasRetainedWork.value && !recording.focused.value"
-          type="button"
-          class="danger-action"
-          data-testid="discard-pending-audio"
-          @click="$emit('discard')"
-        >
-          Discard pending audio
-        </button>
+      <slot />
+      <p v-if="discarded" role="status">
+        {{
+          acceptedIncomplete
+            ? "Incomplete recording accepted. Secured audio was kept."
+            : "Unsecured audio was discarded."
+        }}
+      </p>
+      <div v-else :inert="microphoneAccess.takeoverRequested.value || undefined">
+        <RecordingPanel single-run>
+          <template #delay-action>
+            <CaptureAlerts compact delay-sound-only />
+          </template>
+          <template #feedback>
+            <CaptureAlerts compact />
+            <AllowanceStatus />
+            <AllowanceFeedback />
+          </template>
+          <template #recovery-actions>
+            <button
+              v-if="mayDiscard"
+              type="button"
+              class="danger-action"
+              data-testid="discard-pending-audio"
+              @click="requestDiscard"
+            >
+              {{
+                section?.canAcceptIncomplete
+                  ? "Accept incomplete recording"
+                  : "Discard unsecured audio"
+              }}
+            </button>
+          </template>
+        </RecordingPanel>
       </div>
     </section>
   </div>

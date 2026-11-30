@@ -77,7 +77,7 @@ function harness(
       scheduler: {
         now: () => performance.now(),
         schedule(delay, callback) {
-          if (delay === DEFAULT_CONFIG.frameIntervalMs) {
+          if (Math.abs(delay - DEFAULT_CONFIG.frameIntervalMs) < 1) {
             frameTick = callback;
             return () => {
               if (frameTick === callback) frameTick = null;
@@ -297,7 +297,7 @@ describe("RecordingPanel", () => {
     const { recording } = harness();
     const wrapper = mountPanel(recording);
     expect(wrapper.get("[data-testid=start]").attributes("disabled")).toBeDefined();
-    expect(wrapper.get("[data-testid=capture-message]").text()).toBe("Sign in to start capture.");
+    expect(wrapper.get("[data-testid=capture-message]").text()).toBe("Sign in to start recording.");
     expect(wrapper.get("[data-testid=project-title]").text()).toBe("New Project");
   });
 
@@ -311,19 +311,18 @@ describe("RecordingPanel", () => {
 
     await start.trigger("click");
     await flushPromises();
-    expect(start.attributes("data-mode")).toBe("stop");
-    expect(start.text()).toBe("Stop current recording to start new");
+    const stop = wrapper.get("[data-testid=start]");
+    expect(stop.attributes("data-mode")).toBe("stop");
+    expect(stop.text()).toBe("Stop recording");
     expect(wrapper.get("[data-testid=capture-indicator]").attributes("data-capturing")).toBe(
       "true",
     );
-    expect(wrapper.get("[data-testid=capture-message]").text()).toBe(
-      "Capture is active. Speak now.",
-    );
+    expect(wrapper.get("[data-testid=capture-message]").text()).toBe("Recording");
     expect(wrapper.find("[data-testid=capture-progress]").exists()).toBe(false);
     expect(played).toContain("capture-started");
     expect(wrapper.get("[data-testid=project-title]").text()).toBe("Canonical");
     expect(wrapper.get("[data-testid=microphone-level]").attributes("aria-valuenow")).toBe("42");
-    expect(wrapper.get("[data-testid=microphone-level-value]").text()).toBe("42%");
+    expect(wrapper.get("[data-testid=microphone-level]").findAll("span")).toHaveLength(1);
   });
 
   it("controls every cue through an accessible transient master volume", async () => {
@@ -333,6 +332,7 @@ describe("RecordingPanel", () => {
 
     expect(volume.attributes()).toMatchObject({ min: "0", max: "100", step: "10" });
     expect(volume.element.value).toBe("50");
+    expect(wrapper.get('label[for="cue-volume"]').text()).toBe("Cue sound volume");
     expect(wrapper.get("[data-testid=cue-volume-value]").text()).toBe("50%");
     expect(volumes).toEqual([50]);
 
@@ -346,16 +346,16 @@ describe("RecordingPanel", () => {
     const { recording, captures } = harness(true, { averagePercent: 0, peakPercent: 0 });
     recording.setSessionAccount(ACCOUNT_A);
     const wrapper = mountPanel(recording);
-    const meter = wrapper.get("[data-testid=microphone-level]");
-    expect(meter.attributes("aria-valuetext")).toBe("Inactive");
-    expect(wrapper.get("[data-testid=microphone-level-value]").text()).toBe("—%");
+    expect(wrapper.find("[data-testid=microphone-level]").exists()).toBe(false);
+    expect(wrapper.find("[data-testid=microphone-off]").exists()).toBe(true);
 
     await wrapper.get("[data-testid=start]").trigger("click");
     await flushPromises();
     expect(captures).toHaveLength(1);
-    expect(meter.attributes("aria-valuetext")).toBe("0%");
+    const meter = wrapper.get("[data-testid=microphone-level]");
+    expect(meter.attributes("aria-valuenow")).toBe("0");
     expect(meter.attributes("data-active")).toBe("true");
-    expect(wrapper.get("[data-testid=microphone-level-value]").text()).toBe("0%");
+    expect(wrapper.find("[data-testid=microphone-off]").exists()).toBe(false);
   });
 
   it("has no detectable accessibility violations", async () => {
