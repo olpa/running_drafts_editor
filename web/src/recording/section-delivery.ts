@@ -56,6 +56,7 @@ export interface DeliveryView {
   readonly problem: string;
   readonly diagnosticDetails: readonly string[];
   readonly canUploadPending: boolean;
+  readonly deliveryNeedsAction: boolean;
   readonly closeProblem: string;
   readonly canRetryClose: boolean;
   /** Capture has ended but the Section is not sealed yet. */
@@ -77,7 +78,7 @@ export interface SectionDeliveryOptions {
   canSeal?: () => boolean;
   onDelayed: () => void;
   /** Delivery cannot continue safely, so capture should stop. */
-  requestCaptureStop: (reason: "oversize" | "conflict" | "hard") => void;
+  requestCaptureStop: (reason: "backlog" | "oversize" | "conflict" | "hard") => void;
   onAllowanceRejected?: (dimension: "storage" | "duration") => void;
   onAccountSuspended?: () => void;
 }
@@ -125,6 +126,7 @@ export function createSectionDelivery(options: SectionDeliveryOptions): SectionD
     pendingFrames: 0,
     pendingMs: 0,
     delayed: false,
+    delivering: true,
   });
   let disposed = false;
 
@@ -140,6 +142,7 @@ export function createSectionDelivery(options: SectionDeliveryOptions): SectionD
       state.pendingFrames = frames.pendingCount;
       state.pendingMs = frames.pendingMs;
       state.delayed = frames.delayed;
+      state.delivering = frames.isDelivering;
       void closeIfReady();
     },
     acknowledged: (frame) => {
@@ -148,6 +151,11 @@ export function createSectionDelivery(options: SectionDeliveryOptions): SectionD
     },
     delayed: () => options.onDelayed(),
     failed: (_frame, error) => handleFrameFailure(error),
+    exhausted: () => {
+      state.recovery = "waiting";
+      state.problem = "Audio upload could not finish. Pending audio remains in this tab.";
+      options.requestCaptureStop("backlog");
+    },
   });
 
   function blocked(): boolean {
@@ -255,19 +263,14 @@ export function createSectionDelivery(options: SectionDeliveryOptions): SectionD
       state.phase !== "ended" ||
       frames.pendingCount ||
       options.canSeal?.() === false ||
-      state.close.kind === "closed" ||
-      state.close.kind === "closing" ||
+      state.close.kind !== "open" ||
       blocked()
     ) {
       return;
     }
-    if (interrupted() && state.recovery !== "requested") return;
-    const command: CloseCommand =
-      state.close.kind === "failed"
-        ? state.close.command
-        : interrupted()
-          ? { kind: "interrupt" }
-          : { kind: "complete", frameCount: state.assignedFrames };
+    const command: CloseCommand = interrupted()
+      ? { kind: "interrupt" }
+      : { kind: "complete", frameCount: state.assignedFrames };
     await close(command);
   }
 
@@ -363,7 +366,9 @@ export function createSectionDelivery(options: SectionDeliveryOptions): SectionD
       problem: state.problem,
       diagnosticDetails:
         closing.kind === "failed" ? closing.diagnosticDetails : state.diagnosticDetails,
-      canUploadPending: state.phase === "ended" && state.pendingFrames > 0 && !blocked(),
+      deliveryNeedsAction: state.phase === "ended" && (state.suspended || !state.delivering),
+      canUploadPending:
+        state.phase === "ended" && state.pendingFrames > 0 && !blocked() && !state.delivering,
       closeProblem,
       canRetryClose: !!closeProblem,
       awaitingSeal:
@@ -396,6 +401,7 @@ export function createSectionDelivery(options: SectionDeliveryOptions): SectionD
     captureStopping(reason) {
       state.phase = "stopping";
       state.reason = reason;
+      if (reason === "capture") state.preserveProblemAfterSeal = true;
       if (!isInterruptionReason(reason)) return;
       if (!blocked()) state.recovery = reason === "authentication" ? "requested" : "waiting";
       state.problem ||=

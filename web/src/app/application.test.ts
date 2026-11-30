@@ -1,5 +1,5 @@
 import { flushPromises } from "@vue/test-utils";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ProjectsGateway } from "../projects/gateway.ts";
 import type { CaptureOptions, MicrophoneCapture, TransportFrame } from "../recording/capture.ts";
 import type { FrameAck, RecordingGateway } from "../recording/gateway.ts";
@@ -64,6 +64,8 @@ class FakeCapture implements MicrophoneCapture {
     this.onFrame = onFrame;
   }
   requestFrame(): void {}
+  pause(): void {}
+  resume(): void {}
   async stop(): Promise<void> {}
   dispose(): void {
     this.disposed = true;
@@ -133,6 +135,7 @@ const roots: HTMLElement[] = [];
 function mountApplication(adapters: ApplicationAdapters = {}) {
   const captures: FakeCapture[] = [];
   let frameTick: (() => void) | null = null;
+  let microphonePermission: Promise<void> | undefined;
   const recordingGateway = new FakeRecordingGateway();
   const { backend, gateway } = sessionBackend();
   const application = createApplication({
@@ -186,7 +189,7 @@ function mountApplication(adapters: ApplicationAdapters = {}) {
       scheduler: {
         now: () => performance.now(),
         schedule(delay, callback) {
-          if (delay === DEFAULT_CONFIG.frameIntervalMs) {
+          if (Math.abs(delay - DEFAULT_CONFIG.frameIntervalMs) < 1) {
             frameTick = callback;
             return () => {
               if (frameTick === callback) frameTick = null;
@@ -205,6 +208,7 @@ function mountApplication(adapters: ApplicationAdapters = {}) {
           callback?.();
         };
         captures.push(capture);
+        await microphonePermission;
         return capture;
       },
     },
@@ -215,7 +219,18 @@ function mountApplication(adapters: ApplicationAdapters = {}) {
   application.app.mount(root);
   mounted.push(application);
   roots.push(root);
-  return { application, root, captures, recordingGateway, backend };
+  return {
+    application,
+    root,
+    captures,
+    recordingGateway,
+    backend,
+    holdMicrophonePermission() {
+      const permission = deferred<void>();
+      microphonePermission = permission.promise;
+      return () => permission.resolve();
+    },
+  };
 }
 
 afterEach(() => {
@@ -253,8 +268,6 @@ describe("application", () => {
     testId(root, "record-more")!.click();
     await flushPromises();
     expect(testId(root, "capture-modal")).not.toBeNull();
-    testId(root, "start")!.click();
-    await flushPromises();
     const capture = captures[0]!;
     const exactBytes = new Blob([new Uint8Array([0, 17, 42, 128, 255])], {
       type: "audio/webm;codecs=opus",
@@ -582,17 +595,22 @@ describe("application", () => {
   });
 
   it("renders Projects at the canonical root and opens Capture without changing history", async () => {
-    const { root } = mountApplication();
+    const { root, captures, holdMicrophonePermission } = mountApplication();
     await flushPromises();
 
     expect(window.location.pathname).toBe("/projects");
     expect(testId(root, "projects-workspace")).not.toBeNull();
     expect(root.textContent).toContain("No Projects yet.");
 
+    const permit = holdMicrophonePermission();
     await openNewCapture(root);
     expect(window.location.pathname).toBe("/projects");
     testId(root, "close-capture")!.click();
     await flushPromises();
+    expect(testId(root, "capture-modal")).toBeNull();
+    permit();
+    await flushPromises();
+    expect(captures[0]?.disposed).toBe(true);
     expect(testId(root, "capture-modal")).toBeNull();
     expect(window.location.pathname).toBe("/projects");
   });
@@ -605,7 +623,7 @@ describe("application", () => {
       createdAt: "now",
       updatedAt: "now",
     };
-    const { root } = mountApplication({
+    const { root, holdMicrophonePermission } = mountApplication({
       projectsGateway: {
         listProjects: async () => [summary],
         getProjectDetail: async () => ({
@@ -629,10 +647,12 @@ describe("application", () => {
     const list = testId(root, "project-list")!;
     expect(list.previousElementSibling).toBe(testId(root, "new-recording"));
     expect(list.nextElementSibling).toBe(testId(root, "new-recording-after-list"));
+    const permit = holdMicrophonePermission();
     testId(root, "new-recording-after-list")!.click();
     await flushPromises();
     expect(testId(root, "capture-modal")).not.toBeNull();
     testId(root, "close-capture")!.click();
+    permit();
     await flushPromises();
 
     const link = list.querySelector<HTMLAnchorElement>("a")!;
@@ -646,8 +666,9 @@ describe("application", () => {
   });
 
   it("makes routed content inert while Capture is open and restores its trigger", async () => {
-    const { root } = mountApplication();
+    const { root, holdMicrophonePermission } = mountApplication();
     await flushPromises();
+    const permit = holdMicrophonePermission();
     const trigger = testId(root, "new-recording")!;
     trigger.focus();
     trigger.click();
@@ -660,8 +681,14 @@ describe("application", () => {
       background = background.parentElement;
     }
     expect(isInert).toBe(true);
+    const dialog = root.querySelector<HTMLElement>('[role="dialog"]')!;
+    expect(document.activeElement).toBe(dialog);
+    dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    expect(testId(root, "capture-modal")).not.toBeNull();
+    dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
     expect(document.activeElement).toBe(testId(root, "close-capture"));
     testId(root, "close-capture")!.click();
+    permit();
     await flushPromises();
     expect(document.activeElement).toBe(trigger);
   });
@@ -693,8 +720,6 @@ describe("application", () => {
     const { application, root, captures } = mountApplication();
     await flushPromises();
     await openNewCapture(root);
-    testId(root, "start")!.click();
-    await flushPromises();
 
     expect(root.querySelector("main")?.inert).toBe(true);
     expect(testId(root, "capture-modal")).not.toBeNull();
@@ -740,8 +765,6 @@ describe("application", () => {
     backend.logouts.push(pendingLogout.promise);
     await flushPromises();
     await openNewCapture(root);
-    testId(root, "start")!.click();
-    await flushPromises();
     captures[0]!.emit({
       seq: 0,
       startMs: 0,
@@ -771,8 +794,6 @@ describe("application", () => {
     const { application, root, captures, recordingGateway } = mountApplication();
     await flushPromises();
     await openNewCapture(root);
-    testId(root, "start")!.click();
-    await flushPromises();
     captures[0]!.emit({
       seq: 0,
       startMs: 0,
@@ -818,8 +839,7 @@ it("keeps Capture alerts across views, new Capture, and sign-out until explicit 
   });
   await flushPromises();
   await openNewCapture(root);
-  testId(root, "start")!.click();
-  await flushPromises();
+  testId(root, "cue-volume")!.focus();
   const focused = document.activeElement;
   captures[0]!.options.onError(new Error("Microphone ended"));
   await flushPromises();
@@ -833,8 +853,6 @@ it("keeps Capture alerts across views, new Capture, and sign-out until explicit 
   await flushPromises();
   expect(testId(root, "capture-alerts")).not.toBeNull();
   await openNewCapture(root);
-  testId(root, "start")!.click();
-  await flushPromises();
   expect(application.recording.snapshot.value.capturing).toBe(true);
   expect(starts).toBe(1);
   expect(stops).toBe(0);
@@ -844,40 +862,147 @@ it("keeps Capture alerts across views, new Capture, and sign-out until explicit 
   expect(stops).toBe(1);
 });
 
-it("offers takeover when an earlier Capture is stuck finalizing, and keeps Capture alerts independent", async () => {
+it("cannot start another recording or dismiss the modal while finalizing", async () => {
   const { root, application, captures } = mountApplication();
   await flushPromises();
   await openNewCapture(root);
-  testId(root, "start")!.click();
-  await flushPromises();
-  // A stale finalization promise must not prevent the user's explicit takeover.
-  captures[0]!.stop = () => new Promise(() => {});
+  const finish = deferred<void>();
+  captures[0]!.stop = () => finish.promise;
   testId(root, "start")!.click();
   await flushPromises();
   expect(application.recording.snapshot.value.sections[0]!.finalizingCapture).toBe(true);
+  expect(testId(root, "start")).toBeNull();
+  expect(testId(root, "close-capture")).toBeNull();
+  expect(testId(root, "capture-message")?.textContent).toContain("Uploading final audio");
+  finish.resolve();
+  await flushPromises();
+  expect(testId(root, "capture-modal")).toBeNull();
+});
+
+it("offers an explicit exit after Stop when the recorder never supplies a requested Blob", async () => {
+  const { root, captures, recordingGateway } = mountApplication();
+  await flushPromises();
+  await openNewCapture(root);
+  captures[0]!.emit({
+    seq: 0,
+    startMs: 0,
+    endMs: 5_000,
+    mediaType: "audio/webm;codecs=opus",
+    data: new Blob(["secured"]),
+  });
+  recordingGateway.requests[0]!.result.resolve({
+    sequence: 0,
+    acknowledged: true,
+    sha256: "a".repeat(64),
+    nextExpectedSequence: 1,
+  });
+  await flushPromises();
+  captures[0]!.beforeEmit();
+  const complete = vi.spyOn(recordingGateway, "complete");
+  const interrupt = vi.spyOn(recordingGateway, "interrupt");
   testId(root, "start")!.click();
   await flushPromises();
-  expect(root.querySelectorAll('[role="dialog"]')).toHaveLength(1);
-  const takeoverPrompt = root.querySelector<HTMLElement>(".microphone-prompt")!;
-  expect(takeoverPrompt.closest('[role="dialog"]')).not.toBeNull();
-  expect(testId(root, "start")!.closest("[inert]")).not.toBeNull();
-  expect(document.activeElement).toBe(button(root, "Cancel"));
-  button(root, "Cancel")!.click();
+
+  expect(testId(root, "capture-message")?.textContent).toContain(
+    "Some audio could not be collected",
+  );
+  expect(testId(root, "secured-through")?.textContent).toContain("00:05");
+  expect(button(root, "Upload pending audio")).toBeNull();
+  expect(button(root, "Close")).toBeNull();
+  expect(complete).not.toHaveBeenCalled();
+
+  const confirm = vi
+    .spyOn(globalThis, "confirm")
+    .mockReturnValueOnce(false)
+    .mockReturnValueOnce(true);
+  try {
+    button(root, "Accept incomplete recording")!.click();
+    await flushPromises();
+    expect(button(root, "Close")).toBeNull();
+    expect(interrupt).not.toHaveBeenCalled();
+
+    button(root, "Accept incomplete recording")!.click();
+    await flushPromises();
+    expect(confirm).toHaveBeenLastCalledWith(expect.stringContaining("Secured audio will be kept"));
+    expect(interrupt).toHaveBeenCalledTimes(1);
+    expect(button(root, "Close")).not.toBeNull();
+    button(root, "Close")!.click();
+    await flushPromises();
+    expect(testId(root, "capture-modal")).toBeNull();
+  } finally {
+    confirm.mockRestore();
+  }
+});
+
+it("keeps a failed seal open until a manual retry succeeds and Close is pressed", async () => {
+  const { root, recordingGateway } = mountApplication();
   await flushPromises();
-  expect(captures).toHaveLength(1);
-  expect(captures[0]!.disposed).toBe(false);
+  await openNewCapture(root);
+  const complete = recordingGateway.complete.bind(recordingGateway);
+  recordingGateway.complete = async () => {
+    throw new Error("Storage unavailable");
+  };
   testId(root, "start")!.click();
   await flushPromises();
-  application.alerts.raise({ kind: "unrequested-capture-stop", sectionId: "manual" });
-  button(root, "Stop previous Capture and start new")!.click();
+
+  expect(testId(root, "close-capture")).toBeNull();
+  expect(button(root, "Retry finalization")).not.toBeNull();
+  recordingGateway.complete = complete;
+  button(root, "Retry finalization")!.click();
   await flushPromises();
-  expect(captures).toHaveLength(2);
-  expect(captures[0]!.disposed).toBe(true);
-  expect(application.recording.snapshot.value.capturing).toBe(true);
-  expect(application.recording.snapshot.value.sections[0]!.finalizingCapture).toBe(false);
-  expect(application.alerts.alerts.value).toHaveLength(1);
-  expect(button(root, "Stop previous Capture and start new")).toBeNull();
+
   expect(testId(root, "capture-modal")).not.toBeNull();
+  expect(testId(root, "capture-message")?.textContent).toBe("Recording complete");
+  testId(root, "close-capture")!.click();
+  await flushPromises();
+  expect(testId(root, "capture-modal")).toBeNull();
+});
+
+it("requires confirmed discard and then explicit Close after a hard stop while paused", async () => {
+  const { root, captures, recordingGateway } = mountApplication();
+  await flushPromises();
+  await openNewCapture(root);
+  captures[0]!.emit({
+    seq: 0,
+    startMs: 0,
+    endMs: 1_000,
+    mediaType: "audio/webm;codecs=opus",
+    data: new Blob(["pending"]),
+  });
+  button(root, "Pause")!.click();
+  await flushPromises();
+  expect(button(root, "Resume recording")).not.toBeNull();
+  expect(testId(root, "discard-pending-audio")).toBeNull();
+
+  recordingGateway.requests[0]!.result.reject(
+    new ApiError("PUT", "/frames/0", 413, {
+      code: "frame_too_large",
+    }),
+  );
+  await flushPromises();
+  expect(button(root, "Resume recording")).toBeNull();
+  expect(testId(root, "microphone-off")).not.toBeNull();
+  expect(testId(root, "close-capture")).toBeNull();
+  expect(testId(root, "discard-pending-audio")).not.toBeNull();
+
+  const confirm = vi
+    .spyOn(globalThis, "confirm")
+    .mockReturnValueOnce(false)
+    .mockReturnValueOnce(true);
+  try {
+    testId(root, "discard-pending-audio")!.click();
+    await flushPromises();
+    expect(testId(root, "close-capture")).toBeNull();
+    testId(root, "discard-pending-audio")!.click();
+    await flushPromises();
+    expect(root.textContent).toContain("Unsecured audio was discarded.");
+    expect(testId(root, "capture-modal")).not.toBeNull();
+    testId(root, "close-capture")!.click();
+    await flushPromises();
+    expect(testId(root, "capture-modal")).toBeNull();
+  } finally {
+    confirm.mockRestore();
+  }
 });
 
 it("plays completion when a signed-out Account's last retained Section seals", async () => {
@@ -895,8 +1020,6 @@ it("plays completion when a signed-out Account's last retained Section seals", a
   });
   await flushPromises();
   await openNewCapture(root);
-  testId(root, "start")!.click();
-  await flushPromises();
   captures[0]!.emit({
     seq: 0,
     startMs: 0,

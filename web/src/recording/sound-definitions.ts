@@ -1,4 +1,5 @@
-export type SoundRole = "capture-started" | "healthy-heartbeat" | "problem" | "capture-completed";
+export type SoundRole =
+  "capture-started" | "capture-paused" | "healthy-heartbeat" | "problem" | "capture-completed";
 
 export type Voice = "sine" | "triangle" | "bell" | "wood" | "noise";
 
@@ -50,6 +51,14 @@ export const productionSounds: Readonly<Record<SoundRole, SoundDefinition>> = {
     role: "capture-started",
     notes: [soundNote(0, 0.15, 440, 880)],
     duration: 0.15,
+    fixed: true,
+  },
+  "capture-paused": {
+    id: "capture-paused",
+    name: "Capture paused",
+    role: "capture-paused",
+    notes: [soundNote(0, 0.18, 640, 320)],
+    duration: 0.18,
     fixed: true,
   },
   "healthy-heartbeat": {

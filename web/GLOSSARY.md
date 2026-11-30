@@ -11,9 +11,14 @@ Acquiring audio from the microphone for a recording.
 _Avoid_: Recording when referring only to microphone activity.
 
 **Microphone access** (`MicrophoneAccess`):
-The exclusive right to use the microphone for one Capture within the application.
+The exclusive right to use the microphone for one recorder run within the application.
 It is distinct from browser microphone permission. Ending Capture releases this
-right even when delivery of captured audio continues.
+right even when delivery of captured audio continues. A paused run retains it.
+
+**Paused Capture**:
+A recorder run that temporarily excludes new microphone audio and can resume
+in the same Audio Asset. The pause adds no time to the recorded audio.
+Previously captured audio can still be delivered while paused.
 
 **Unrequested Capture stop**:
 Capture ending for any reason other than an explicit user stop, including

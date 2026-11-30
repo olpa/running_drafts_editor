@@ -64,6 +64,7 @@ function usageSnapshot(name: ScenarioKind, intervalMs: number): UsageSnapshot {
 interface Pending {
   finish(): void;
   cancel(): void;
+  fail?(error: Error): void;
 }
 
 /** Fail-closed environmental adapters; no HTTP client or browser recorder is constructed. */
@@ -75,6 +76,7 @@ export function createLabScenario(options: {
   cues: Cues;
   alerts: CaptureAlerts;
   log: (message: string) => void;
+  captureReview?: boolean;
 }) {
   const { log, name } = options;
   transportFrameTiming({ intervalMs: options.intervalMs, secureDeadlineMs: options.deadlineMs });
@@ -149,6 +151,7 @@ export function createLabScenario(options: {
   const allowanceRejectedAssets = new Set<string>();
   let holdFrames = name === "single" || name === "two" || name === "final";
   let holdSeals = ["healthy", "single", "burst", "short", "final", "older"].includes(name);
+  let microphoneReady: (() => void) | null = null;
   let finalizationFailure = false;
   let sealingFailures = 0;
   let disposed = false;
@@ -210,13 +213,18 @@ export function createLabScenario(options: {
           }),
         );
       }
-      asset.frames = Math.max(asset.frames, frame.seq + 1);
-      asset.duration = Math.max(asset.duration, frame.endMs);
       return new Promise<FrameAck>((resolve, reject) => {
         const pending: Pending = {
+          fail(error) {
+            if (!frames.delete(pending)) return;
+            signal.removeEventListener("abort", abort);
+            reject(error);
+          },
           finish() {
             if (!frames.delete(pending)) return;
             signal.removeEventListener("abort", abort);
+            asset.frames = Math.max(asset.frames, frame.seq + 1);
+            asset.duration = Math.max(asset.duration, frame.endMs);
             resolve({
               sequence: frame.seq,
               acknowledged: true,
@@ -301,6 +309,10 @@ export function createLabScenario(options: {
       async openCapture(captureOptions) {
         log("Microphone adapter: open Capture request");
         if (disposed) return unexpected("openCapture after disposal");
+        if (options.captureReview)
+          await new Promise<void>((resolve) => {
+            microphoneReady = resolve;
+          });
         const microphone = new SimulatedMicrophone(
           scheduler,
           captureOptions,
@@ -310,6 +322,7 @@ export function createLabScenario(options: {
             return fail;
           },
           name !== "two",
+          options.captureReview ?? false,
         );
         microphones.push(microphone);
         log("Microphone adapter: open Capture outcome simulated microphone");
@@ -343,6 +356,35 @@ export function createLabScenario(options: {
     manual,
     scheduler,
     advance,
+    prepareReview() {
+      holdFrames = false;
+      holdSeals = true;
+      sealingFailures = 0;
+    },
+    allowMicrophone() {
+      microphoneReady?.();
+      microphoneReady = null;
+    },
+    holdAcknowledgements() {
+      holdFrames = true;
+    },
+    async acknowledgeFrames() {
+      holdFrames = false;
+      for (const pending of [...frames]) pending.finish();
+      await settle();
+    },
+    async rejectPendingAudio() {
+      holdFrames = false;
+      for (const pending of [...frames]) {
+        pending.fail?.(
+          new ApiError("PUT", "/simulated-frames", 429, {
+            code: "audio_storage_limit_exceeded",
+            title: "Stored audio allowance exceeded",
+          }),
+        );
+      }
+      await settle();
+    },
     async recover() {
       holdFrames = false;
       for (const pending of [...frames]) pending.finish();
@@ -370,6 +412,7 @@ export function createLabScenario(options: {
     },
     dispose() {
       disposed = true;
+      microphoneReady?.();
       app.dispose();
       usage.dispose();
       allowanceFeedback.dispose();
@@ -383,12 +426,11 @@ export function createLabScenario(options: {
 export type LabScenario = ReturnType<typeof createLabScenario>;
 
 class SimulatedMicrophone implements MicrophoneCapture {
-  // Intentionally omit readLevel(): deterministic scenario stories have no real
-  // microphone signal. The opt-in Live Microphone story owns that review path.
   private sink: ((frame: TransportFrame) => void) | null = null;
   private seq = 0;
   private last = 0;
   private startedAt = 0;
+  private pausedAt: number | null = null;
   private active = false;
   onStart = () => {};
   constructor(
@@ -396,6 +438,7 @@ class SimulatedMicrophone implements MicrophoneCapture {
     private options: CaptureOptions,
     private stopFails: () => boolean,
     private finalBlob: boolean,
+    private showInput: boolean,
   ) {}
   async start(sink: (frame: TransportFrame) => void): Promise<void> {
     this.sink = sink;
@@ -406,7 +449,7 @@ class SimulatedMicrophone implements MicrophoneCapture {
   requestFrame(): void {
     if (!this.active || !this.sink)
       throw new Error("Unexpected frame request outside simulated Capture.");
-    const end = Math.max(this.last + 1, this.scheduler.now() - this.startedAt);
+    const end = Math.max(this.last + 1, this.elapsed());
     this.sink({
       seq: this.seq++,
       startMs: this.last,
@@ -415,6 +458,23 @@ class SimulatedMicrophone implements MicrophoneCapture {
       data: new Blob(["lab"]),
     });
     this.last = end;
+  }
+  private elapsed(): number {
+    return (this.pausedAt ?? this.scheduler.now()) - this.startedAt;
+  }
+  pause(): void {
+    this.pausedAt = this.scheduler.now();
+  }
+  resume(): void {
+    if (this.pausedAt === null) return;
+    this.startedAt += this.scheduler.now() - this.pausedAt;
+    this.pausedAt = null;
+  }
+  readLevel() {
+    if (!this.showInput) return null;
+    const time = this.elapsed() % 8000;
+    const level = time > 1600 && time < 2500 ? 0 : 18 + 58 * Math.abs(Math.sin(time / 175));
+    return { averagePercent: level, peakPercent: level };
   }
   async stop(): Promise<void> {
     if (this.stopFails()) {

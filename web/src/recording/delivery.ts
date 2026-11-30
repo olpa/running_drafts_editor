@@ -10,6 +10,7 @@ export interface DeliveryOptions {
   changed: () => void;
   acknowledged: (frame: TransportFrame) => void;
   delayed: () => void;
+  exhausted?: () => void;
   failed?: (frame: TransportFrame, error: unknown) => void;
   /** Monotonic clock for acknowledgement latency. Defaults to `performance.now`. */
   now?: () => number;
@@ -23,12 +24,17 @@ export class FrameDelivery {
   private current: TransportFrame | null = null;
   private retryTimer: (() => void) | null = null;
   private automatic = true;
+  private attemptGeneration = 0;
   private terminal = false;
   private disposed = false;
   private readonly requests = new Map<AbortController, () => void>();
   delayed = false;
 
   constructor(private readonly options: DeliveryOptions) {}
+
+  get isDelivering(): boolean {
+    return this.automatic && !this.terminal;
+  }
 
   get pendingCount(): number {
     return this.frames.length;
@@ -49,6 +55,7 @@ export class FrameDelivery {
   /** Stops new attempts, preserving bytes and allowing existing requests to settle. */
   freeze(): void {
     this.automatic = false;
+    this.attemptGeneration++;
     this.clearRetry();
     this.current = null;
     this.options.changed();
@@ -57,9 +64,11 @@ export class FrameDelivery {
   retry(): void {
     if (this.terminal) return;
     this.automatic = true;
+    this.attemptGeneration++;
     this.clearRetry();
     this.current = null;
     this.pump();
+    this.options.changed();
   }
 
   /** Permanently stops delivery while retaining every queued frame unchanged. */
@@ -95,6 +104,20 @@ export class FrameDelivery {
     const controller = new AbortController();
     const now = this.options.now ?? (() => performance.now());
     const startedAt = now();
+    const generation = this.attemptGeneration;
+    const delay = this.options.retryDelaysMs[attempt];
+    const handleExhaustion = () => {
+      if (
+        delay !== undefined ||
+        generation !== this.attemptGeneration ||
+        !this.automatic ||
+        this.frames[0] !== frame ||
+        !this.options.exhausted
+      )
+        return;
+      this.freeze();
+      this.options.exhausted();
+    };
     let timedOut = false;
     const timer = (this.options.scheduler ?? browserScheduler).schedule(
       this.options.requestTimeoutMs,
@@ -104,6 +127,7 @@ export class FrameDelivery {
         controller.abort();
         if (!this.disposed && this.frames.includes(frame)) {
           this.options.log(`f${frame.seq} timeout`);
+          handleExhaustion();
         }
       },
     );
@@ -131,13 +155,12 @@ export class FrameDelivery {
         this.pump();
       })
       .catch((error: unknown) => {
-        if (!this.disposed && !this.terminal && !timedOut) {
-          if (this.frames.includes(frame)) {
-            this.options.log(
-              `f${frame.seq} ERR ${error instanceof Error ? error.message : String(error)}`,
-            );
-          }
+        if (!this.disposed && !this.terminal && !timedOut && this.frames.includes(frame)) {
+          this.options.log(
+            `f${frame.seq} ERR ${error instanceof Error ? error.message : String(error)}`,
+          );
           this.options.failed?.(frame, error);
+          handleExhaustion();
         }
       })
       .finally(() => {
@@ -145,7 +168,6 @@ export class FrameDelivery {
         this.requests.delete(controller);
       });
 
-    const delay = this.options.retryDelaysMs[attempt];
     if (delay !== undefined && this.automatic) {
       this.retryTimer = (this.options.scheduler ?? browserScheduler).schedule(delay, () => {
         this.retryTimer = null;

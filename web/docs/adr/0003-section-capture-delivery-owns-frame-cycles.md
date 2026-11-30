@@ -55,6 +55,15 @@ acquires access before starting and releases it when microphone Capture ends.
 Delivery may continue after release. Browser microphone permission remains the
 browser recorder adapter's responsibility.
 
+The Pause and Resume decision in
+[#137](https://github.com/olpa/running_drafts_editor/issues/137) keeps the
+microphone reservation and recorder run across a pause. Keeping the run lets
+speech before and after a pause form one Audio Asset with one timeline.
+Starting a fresh recorder would create a separate encoded stream and require
+a new Audio Asset. Section Capture and Delivery owns the pause state, excludes
+the paused interval from recording time, and continues to handle delivery of
+audio already captured. A hard delivery stop ends a paused run as well.
+
 Microphone-level analysis begins only after Capture starts and stops when
 Capture stops. It observes the same acquired input stream as the recorder,
 never opens a second stream, and never connects microphone input to speaker
@@ -113,8 +122,8 @@ Scheduling uses fixed delay rather than a fixed grid. If a boundary intended for
 boundary is 10.4 seconds. Do not create a short catch-up frame. Scheduler
 lateness before actual `T1` is neither a user-visible failure nor part of the
 securing deadline; when JavaScript cannot run, the application cannot reliably
-report the delay in real time. Capture duration remains based on its independent
-monotonic start time.
+report the delay in real time. Capture duration uses monotonic time and
+excludes time spent paused.
 
 A requested frame whose Blob has not arrived is still an unsecured frame. It
 uses the same deadline and backlog rules as a frame stalled in HTTP delivery;
@@ -131,7 +140,9 @@ If the original and retry remain unresolved, Capture continues through the secon
 is reached. This gives the attentive user one warned frame in which to decide
 whether to keep speaking while bounding retained risk. Later retries wait 10 and
 17 seconds from their preceding attempts; they primarily support delivery after
-user Stop or explicit recovery, when no new frame boundary forces interruption.
+user Stop or explicit recovery, when no new frame boundary forces interruption. When automatic attempts are
+exhausted, stop sending, retain unsecured audio, and offer delivery recovery.
+If the microphone run is still recording or paused, end it.
 
 The browser recorder, monotonic clock and scheduler, backend gateway, and sound
 player are adapters at internal seams. They execute the module's decisions; they
@@ -148,6 +159,7 @@ callbacks. Its agreed interface is:
 ```ts
 interface FrameTiming {
   markFrameRequested(frameId: number, atMs: number): void;
+  startFrameTicks(): void;
   stopFrameTicks(): void;
   dispose(): void;
 }
@@ -173,7 +185,12 @@ independently of callback registration order. Deadline handling gives callbacks
 due at that same moment a chance to settle before checking the frame. This does
 not add sound sequencing or extend the securing budget. A stop that finishes
 without a non-empty final Blob removes only its optional final-frame request;
-missing regular-frame requests remain unsecured and prevent sealing.
+missing regular-frame requests remain unsecured and prevent automatic sealing.
+After recorder finalization, the workflow reports missing audio separately
+from pending uploads. When only missing audio remains, the user can accept the
+incomplete recording. This uses the explicit discard path and its best-effort
+interruption request. Acknowledged bytes are preserved, and the Audio Asset can
+remain unfinished if the interruption request fails.
 
 ## Event wiring and Vue state
 
@@ -220,11 +237,10 @@ For a frame requested at `T1`:
   emits the healthy heartbeat immediately.
 - If it remains unsecured at the deadline, that individual frame raises one
   `transport-frame-overdue` Capture alert.
-- The Capture modal presents all active overdue-frame alerts as one primary
-  message, `Saving audio is delayed. Capture continues.` It prints secondary
-  detail at the same time: the pending piece count and the oldest current delay.
-  The detail updates as delivery state changes, without requiring disclosure or
-  another user action.
+- While delivery continues automatically, the Capture modal presents active
+  overdue-frame alerts as one message, `Upload delayed. Retrying.` A single
+  overdue frame and a burst of retries use the same presentation. The secured
+  timeline position stays visible once the first acknowledgement arrives.
 - The modal does not repeat delay lines in individual Section cards and does not
   expose Transport frame identities, request attempts, or queue internals.
 - The initial modal warning is announced. Routine count and elapsed-time changes
@@ -254,6 +270,11 @@ stop or finalization failure does not make that Section eligible for Completion;
 the condition records that its terminal outcome was not clean until sealing ends
 the workflow. An alert from another Section does not suppress a clean completion;
 Section outcomes remain independent.
+
+If an in-flight attempt acknowledges the last unsecured frame after Capture
+ends, seal an interrupted run as soon as every requested frame is accounted
+for and authentication allows it. A failed seal remains available for
+explicit retry.
 
 Report confirmed Audio Asset sealing before publishing terminal Section state.
 That state can synchronously release a former Account's finished work; cleanup
@@ -340,8 +361,10 @@ are outside this control. The setting has no persistence guarantee, but its
 displayed value must always match the active gain. A late audio-failure callback
 from an earlier activation must not change a later activation's state.
 
-The production sound vocabulary is Capture-started, Healthy heartbeat,
-Allowance warning, Problem, and Capture-completed. Problem is the only
+The production sound vocabulary is Capture-started, Capture-paused, Healthy
+heartbeat, Allowance warning, Problem, and Capture-completed. Capture-started
+is the ready cue for both startup and resume. Capture-paused confirms that
+pausing took effect. Problem is the only
 acknowledgement-governed repeating role; Allowance warning is bounded to three
 seconds and temporarily reuses the Problem definition. The approved sounds are
 Triangle cadence for Healthy heartbeat, Morse Stop for Problem and Allowance

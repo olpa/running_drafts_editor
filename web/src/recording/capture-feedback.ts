@@ -30,6 +30,9 @@ export function createCaptureFeedback(
       case "captureStarted":
         play("capture-started");
         break;
+      case "capturePaused":
+        play("capture-paused");
+        break;
       case "transportFrameSecured":
         resolve({ kind: "transport-frame-overdue", sectionId, frameId: event.frameId });
         if (event.captureActive && !event.finalFrame) play("healthy-heartbeat");

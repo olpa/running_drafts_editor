@@ -2,6 +2,7 @@ import type { StopReason } from "./section-delivery.ts";
 
 export type SectionEvent =
   | { type: "captureStarted" }
+  | { type: "capturePaused" }
   | {
       type: "transportFrameCaptured";
       bytes: number;

@@ -17,6 +17,9 @@ import {
   type StopReason,
 } from "./section-delivery.ts";
 
+const MICROPHONE_SAMPLE_MS = 100;
+const MICROPHONE_HISTORY_SAMPLES = 80;
+
 export interface CaptureConfig {
   frameIntervalMs: number;
   secureDeadlineMs: number;
@@ -39,6 +42,12 @@ export interface MicrophoneLevelView {
 
 export interface CaptureDeliveryView extends DeliveryView {
   readonly capturing: boolean;
+  readonly paused: boolean;
+  readonly canPause: boolean;
+  readonly microphoneHistory: readonly number[];
+  readonly stoppedUnexpectedly: boolean;
+  readonly missingAudio: boolean;
+  readonly canAcceptIncomplete: boolean;
   readonly finalizingCapture: boolean;
   readonly elapsedMs: number;
   readonly hasUnsecuredAudio: boolean;
@@ -51,6 +60,9 @@ export interface CaptureAndDelivery {
   readonly view: ComputedRef<CaptureDeliveryView>;
   start(createSection: () => Promise<CreatedSection>): Promise<void>;
   stop(): Promise<void>;
+  pause(): void;
+  resumeCapture(): void;
+  cancelStartup(): boolean;
   uploadPendingAudio(): void;
   retryClose(): void;
   suspend(): void;
@@ -76,8 +88,12 @@ export function createCaptureAndDelivery(options: {
     secureDeadlineMs: config.secureDeadlineMs,
   });
   const scheduler = options.scheduler ?? browserScheduler;
-  const phase = shallowRef<"preparing" | "capturing" | "finalizing" | "ended">("preparing");
+  const phase = shallowRef<"preparing" | "capturing" | "paused" | "finalizing" | "ended">(
+    "preparing",
+  );
   const elapsedMs = shallowRef(0);
+  const microphoneHistory = shallowRef<readonly number[]>([]);
+  const stoppedUnexpectedly = shallowRef(false);
   const capturedBytes = shallowRef(0);
   const microphoneLevel = shallowRef<Readonly<MicrophoneLevelView> | null>(null);
   const overdueFrames = shallowRef<readonly OverdueFrame[]>([]);
@@ -94,9 +110,12 @@ export function createCaptureAndDelivery(options: {
   let suspended = false;
   let revoked = false;
   let startedAt = 0;
+  let cancelled = false;
+  let sampleGeneration = 0;
   let nextFrame = 0;
   let forceFinalization: (() => void) | null = null;
   let lastLevelAt: number | null = null;
+  let lastHistoryAt: number | null = null;
   let peakObservedAt = 0;
 
   function emit(event: SectionEvent): void {
@@ -148,7 +167,11 @@ export function createCaptureAndDelivery(options: {
     return frameId;
   }
   function checkBacklog(): void {
-    if (phase.value === "capturing" && requested.size >= BACKLOG_LIMIT) void stopCapture("backlog");
+    if (
+      (phase.value === "capturing" || phase.value === "paused") &&
+      requested.size >= BACKLOG_LIMIT
+    )
+      void stopCapture("backlog");
   }
   function requestFrame(final: boolean): void {
     if (phase.value !== "capturing" || !microphone) return;
@@ -179,26 +202,24 @@ export function createCaptureAndDelivery(options: {
     delivery.accept(frame);
     checkBacklog();
   }
-  function progress(): void {
-    if (phase.value !== "capturing") return;
-    elapsedMs.value = scheduler.now() - startedAt;
-    schedule(100, progress);
-  }
   function clearMicrophoneLevel(): void {
     microphoneLevel.value = null;
     lastLevelAt = null;
     peakObservedAt = 0;
   }
-  function sampleMicrophoneLevel(): void {
-    if (phase.value !== "capturing" || !microphone) {
-      clearMicrophoneLevel();
-      return;
-    }
+  function sampleMicrophoneLevel(generation: number): void {
+    if (generation !== sampleGeneration || phase.value !== "capturing" || !microphone) return;
+    elapsedMs.value = scheduler.now() - startedAt;
     const raw = microphone.readLevel?.() ?? null;
     const now = scheduler.now();
+    const historyGap = lastHistoryAt === null ? 0 : elapsedMs.value - lastHistoryAt;
     if (raw === null || !Number.isFinite(raw.averagePercent) || !Number.isFinite(raw.peakPercent)) {
       clearMicrophoneLevel();
-      schedule(100, sampleMicrophoneLevel);
+      if (historyGap >= MICROPHONE_HISTORY_SAMPLES * MICROPHONE_SAMPLE_MS) {
+        microphoneHistory.value = [];
+        lastHistoryAt = null;
+      }
+      schedule(MICROPHONE_SAMPLE_MS, () => sampleMicrophoneLevel(generation));
       return;
     }
     const sample = Math.min(100, Math.max(0, raw.averagePercent));
@@ -222,8 +243,20 @@ export function createCaptureAndDelivery(options: {
       valuePercent: Math.round(value),
       peakPercent: Math.round(Math.max(value, peak)),
     };
+    if (lastHistoryAt === null || historyGap >= MICROPHONE_SAMPLE_MS / 2) {
+      const skippedSamples = Math.min(
+        MICROPHONE_HISTORY_SAMPLES - 1,
+        Math.max(0, Math.round(historyGap / MICROPHONE_SAMPLE_MS) - 1),
+      );
+      microphoneHistory.value = [
+        ...microphoneHistory.value.slice(-(MICROPHONE_HISTORY_SAMPLES - 1)),
+        ...Array<number>(skippedSamples).fill(0),
+        sample,
+      ].slice(-MICROPHONE_HISTORY_SAMPLES);
+      lastHistoryAt = elapsedMs.value;
+    }
     lastLevelAt = now;
-    schedule(100, sampleMicrophoneLevel);
+    schedule(MICROPHONE_SAMPLE_MS, () => sampleMicrophoneLevel(generation));
   }
   function revoke(): void {
     revoked = true;
@@ -236,10 +269,17 @@ export function createCaptureAndDelivery(options: {
     void stopping;
   }
   async function stopCapture(reason: StopReason): Promise<void> {
-    if (disposed || phase.value !== "capturing" || !microphone || !delivery) return;
+    if (
+      disposed ||
+      (phase.value !== "capturing" && phase.value !== "paused") ||
+      !microphone ||
+      !delivery
+    )
+      return;
+    if (phase.value === "capturing") elapsedMs.value = scheduler.now() - startedAt;
+    stoppedUnexpectedly.value = reason !== "user";
     phase.value = "finalizing";
     clearMicrophoneLevel();
-    elapsedMs.value = scheduler.now() - startedAt;
     timing.stopFrameTicks();
     delivery.captureStopping(reason);
     options.log(`capture stop ${reason}`);
@@ -254,6 +294,7 @@ export function createCaptureAndDelivery(options: {
       delivery.captureEnded(reason);
     } catch (error) {
       if (disposed) return;
+      stoppedUnexpectedly.value = true;
       delivery.captureFailedToFinalize(
         `Capture was interrupted while finalizing: ${errorMessage(error)}`,
       );
@@ -276,7 +317,10 @@ export function createCaptureAndDelivery(options: {
   const view = computed<CaptureDeliveryView>(() => {
     const delivered = deliveryRef.value?.view.value;
     const missing = [...requested.values()].filter((frame) => !frame.arrived).length;
-    const running = phase.value === "capturing" || phase.value === "finalizing";
+    const missingAudio = phase.value === "ended" && missing > 0;
+    const canAcceptIncomplete = missingAudio && !delivered?.pendingFrames;
+    const running =
+      phase.value === "capturing" || phase.value === "paused" || phase.value === "finalizing";
     const unfinalizedMs = running
       ? Math.max(0, elapsedMs.value - (delivered?.lastFrameEndMs ?? 0))
       : 0;
@@ -292,10 +336,17 @@ export function createCaptureAndDelivery(options: {
       problem: delivered?.problem ?? "",
       diagnosticDetails: delivered?.diagnosticDetails ?? [],
       canUploadPending: delivered?.canUploadPending ?? false,
+      deliveryNeedsAction: canAcceptIncomplete || (delivered?.deliveryNeedsAction ?? false),
+      missingAudio,
+      canAcceptIncomplete,
       closeProblem: delivered?.closeProblem ?? "",
       canRetryClose: delivered?.canRetryClose ?? false,
       awaitingSeal: delivered?.awaitingSeal ?? false,
       capturing: phase.value === "capturing",
+      paused: phase.value === "paused",
+      canPause: phase.value === "capturing" && !!microphone?.pause && !!microphone.resume,
+      microphoneHistory: microphoneHistory.value,
+      stoppedUnexpectedly: stoppedUnexpectedly.value,
       finalizingCapture: phase.value === "finalizing",
       elapsedMs: elapsedMs.value,
       hasUnsecuredAudio: running || requested.size > 0,
@@ -313,7 +364,13 @@ export function createCaptureAndDelivery(options: {
       try {
         reservation = options.microphoneAccess.acquire(revoke);
         if (!reservation) {
-          if (!(await options.microphoneAccess.requestTakeover()) || disposed || suspended) return;
+          if (
+            !(await options.microphoneAccess.requestTakeover()) ||
+            disposed ||
+            cancelled ||
+            suspended
+          )
+            return;
           reservation = options.microphoneAccess.acquire(revoke);
           if (!reservation) throw new Error("The microphone is still in use.");
         }
@@ -324,13 +381,14 @@ export function createCaptureAndDelivery(options: {
             void stopCapture("capture");
           },
         });
-        if (disposed || suspended || revoked || !reservation.active) {
+        if (disposed || cancelled || suspended || revoked || !reservation.active) {
           microphone.dispose();
           reservation.release();
           return;
         }
         const created = await createSection();
         if (disposed) {
+          if (cancelled) void options.gateway.interrupt(created.audioAssetId).catch(() => {});
           microphone.dispose();
           reservation.release();
           return;
@@ -392,13 +450,17 @@ export function createCaptureAndDelivery(options: {
           void delivery.closeIfReady();
           throw error;
         }
-        if (disposed || revoked) {
+        if (disposed || cancelled || revoked || suspended) {
           microphone.dispose();
           reservation.release();
-          if (!disposed) {
+          if (disposed && cancelled) {
+            void options.gateway.interrupt(created.audioAssetId).catch(() => {});
+          } else if (!disposed) {
             phase.value = "ended";
             delivery.captureNeverStarted(
-              "Capture did not start because microphone access was taken over.",
+              suspended
+                ? "Capture did not start because its Application Session ended."
+                : "Capture did not start because microphone access was taken over.",
             );
             await delivery.closeIfReady();
           }
@@ -407,9 +469,8 @@ export function createCaptureAndDelivery(options: {
         phase.value = "capturing";
         startedAt = scheduler.now();
         emit({ type: "captureStarted" });
-        progress();
-        sampleMicrophoneLevel();
-        schedule(timingValue.intervalMs, () => requestFrame(false));
+        sampleMicrophoneLevel(++sampleGeneration);
+        timing.startFrameTicks();
       } catch (error) {
         microphone?.dispose();
         reservation?.release();
@@ -417,6 +478,41 @@ export function createCaptureAndDelivery(options: {
       }
     },
     stop: () => stopCapture("user"),
+    pause() {
+      if (phase.value !== "capturing" || !microphone?.pause || !microphone.resume) return;
+      try {
+        microphone.pause();
+      } catch {
+        void stopCapture("capture");
+        return;
+      }
+      elapsedMs.value = scheduler.now() - startedAt;
+      phase.value = "paused";
+      timing.stopFrameTicks();
+      clearMicrophoneLevel();
+      emit({ type: "capturePaused" });
+    },
+    resumeCapture() {
+      if (phase.value !== "paused" || !microphone?.resume) return;
+      try {
+        microphone.resume();
+      } catch {
+        void stopCapture("capture");
+        return;
+      }
+      startedAt = scheduler.now() - elapsedMs.value;
+      phase.value = "capturing";
+      timing.startFrameTicks();
+      sampleMicrophoneLevel(++sampleGeneration);
+      emit({ type: "captureStarted" });
+    },
+    cancelStartup() {
+      if (phase.value !== "preparing") return false;
+      cancelled = true;
+      microphone?.dispose();
+      reservation?.release();
+      return true;
+    },
     uploadPendingAudio() {
       delivery?.requestUpload();
     },
@@ -426,7 +522,8 @@ export function createCaptureAndDelivery(options: {
     suspend() {
       suspended = true;
       delivery?.suspend();
-      if (phase.value === "capturing") void stopCapture("authentication");
+      if (phase.value === "capturing" || phase.value === "paused")
+        void stopCapture("authentication");
     },
     resume() {
       suspended = false;

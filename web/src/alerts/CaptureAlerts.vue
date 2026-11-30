@@ -3,6 +3,7 @@ import { computed } from "vue";
 import { useApplicationCapture } from "../recording/application-capture.ts";
 import { captureAlertId, useCaptureAlerts, type CaptureAlert } from "./capture-alerts.ts";
 
+const props = defineProps<{ compact?: boolean; delaySoundOnly?: boolean }>();
 const captureAlerts = useCaptureAlerts();
 const recording = useApplicationCapture();
 
@@ -14,6 +15,10 @@ const overdueAlerts = computed(() =>
 );
 const otherAlerts = computed(() =>
   captureAlerts.alerts.value.filter((alert) => alert.kind !== "transport-frame-overdue"),
+);
+const delayOnly = computed(() => props.compact && !otherAlerts.value.length);
+const canSilenceDelay = computed(
+  () => !captureAlerts.soundUnavailable.value && recording.cueVolumePercent.value > 0,
 );
 const delayDetails = computed(() => {
   const overdue = overdueAlerts.value;
@@ -48,9 +53,11 @@ function message(alert: CaptureAlert): string {
     case "audio-asset-sealing-failed":
       return "Recording could not be completed.";
     case "unrequested-capture-stop":
-      return recording.snapshot.value.hasPendingWork
-        ? "Capture stopped. Check the recording Section for retained audio and recovery details."
-        : "Capture stopped unexpectedly. No audio remains pending.";
+      return props.compact
+        ? "Recording stopped unexpectedly."
+        : recording.snapshot.value.hasPendingWork
+          ? "Capture stopped. Check the recording Section for retained audio and recovery details."
+          : "Capture stopped unexpectedly. No audio remains pending.";
     case "transport-frame-overdue":
       return "Saving audio is delayed. Capture continues.";
   }
@@ -58,11 +65,19 @@ function message(alert: CaptureAlert): string {
 </script>
 
 <template>
-  <div v-if="captureAlerts.alerts.value.length" class="capture-alerts" data-testid="capture-alerts">
-    <div class="capture-alert-announcement" role="alert">
+  <div
+    v-if="
+      captureAlerts.alerts.value.length &&
+      (delaySoundOnly ? delayOnly && canSilenceDelay : !delayOnly)
+    "
+    class="capture-alerts"
+    :class="{ quiet: delayOnly }"
+    data-testid="capture-alerts"
+  >
+    <div v-if="!delayOnly" class="capture-alert-announcement" role="alert">
       <strong>Capture needs attention.</strong>
       <ul>
-        <li v-if="overdueAlerts.length" data-testid="delay-message">
+        <li v-if="overdueAlerts.length && !compact" data-testid="delay-message">
           Saving audio is delayed. Capture continues.
         </li>
         <li v-for="alert in otherAlerts" :key="captureAlertId(alert)">
@@ -71,8 +86,12 @@ function message(alert: CaptureAlert): string {
       </ul>
       <span v-if="captureAlerts.soundUnavailable.value">Problem sound is unavailable.</span>
     </div>
-    <p v-if="delayDetails" data-testid="delay-details" aria-live="off">{{ delayDetails }}</p>
-    <button type="button" @click="captureAlerts.acknowledgeAll()">Acknowledge</button>
+    <p v-if="!compact && delayDetails" data-testid="delay-details" aria-live="off">
+      {{ delayDetails }}
+    </p>
+    <button type="button" @click="captureAlerts.acknowledgeAll()">
+      {{ delayOnly ? "Stop alert sound" : "Acknowledge" }}
+    </button>
   </div>
 </template>
 
@@ -85,6 +104,15 @@ function message(alert: CaptureAlert): string {
   border: 5px solid #991b1b;
   background: #fee2e2;
   color: #7f1d1d;
+}
+.capture-alerts.quiet {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  margin: 0;
+}
+.quiet button {
+  justify-self: start;
 }
 .capture-alert-announcement {
   display: grid;

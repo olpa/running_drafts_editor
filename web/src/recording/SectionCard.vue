@@ -2,24 +2,26 @@
 import { computed } from "vue";
 import type { SectionSnapshot } from "./project.ts";
 
-const props = defineProps<{ section: SectionSnapshot }>();
+const props = defineProps<{ section: SectionSnapshot; compact?: boolean }>();
 const emit = defineEmits<{ uploadPending: []; retryClose: [] }>();
 
 const number = computed(() => props.section.position + 1);
 const visible = computed(() => {
   const section = props.section;
-  if (section.capturing || section.completion === "succeeded") return false;
+  if (section.capturing || section.paused || section.completion === "succeeded") return false;
   return (
-    section.finalizingCapture ||
-    section.completion !== null ||
-    section.pendingMs > 0 ||
+    (!props.compact &&
+      (section.finalizingCapture ||
+        section.completion === "pending" ||
+        section.pendingMs > 0 ||
+        section.awaitingSeal)) ||
+    section.completion === "failed" ||
     !!section.problem ||
     section.diagnosticDetails.length > 0 ||
     !!section.closeProblem ||
     section.canUploadPending ||
     section.canRetryCompletion ||
-    section.canRetryClose ||
-    section.awaitingSeal
+    section.canRetryClose
   );
 });
 const pendingText = computed(() => {
@@ -39,10 +41,10 @@ const completionText = computed(() => {
 <template>
   <section v-if="visible" data-testid="section" :data-completion="section.completion ?? undefined">
     <h3>Section {{ number }}</h3>
-    <span v-if="pendingText" class="section-status warning">{{ pendingText }}</span>
+    <span v-if="pendingText && !compact" class="section-status warning">{{ pendingText }}</span>
     <span
       class="section-status warning"
-      :hidden="!completionText"
+      :hidden="!completionText || compact"
       role="status"
       aria-live="polite"
       >{{ completionText }}</span
@@ -71,13 +73,13 @@ const completionText = computed(() => {
     <button
       v-if="section.canRetryCompletion"
       type="button"
-      :aria-label="`Try completing Section ${number} again`"
+      :aria-label="compact ? undefined : `Try completing Section ${number} again`"
       @click="emit('retryClose')"
     >
-      Try again
+      {{ compact ? "Retry finalization" : "Try again" }}
     </button>
     <button v-if="section.canRetryClose" type="button" @click="emit('retryClose')">
-      Could not close recording — Try again
+      {{ compact ? "Retry finalization" : "Could not close recording — Try again" }}
     </button>
   </section>
 </template>

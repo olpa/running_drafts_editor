@@ -102,6 +102,7 @@ function asset(role: Role, file: string, name: string, family: string): Candidat
 
 /** Add one definition here and optionally refer to its stable ID in a palette below. */
 export const candidates: readonly Candidate[] = [
+  promoted(productionSounds["capture-paused"], "healthy-heartbeat", "Capture pause"),
   promoted(productionSounds["capture-started"], "healthy-heartbeat", "Capture start"),
   fixed(
     "healthy-heartbeat",
