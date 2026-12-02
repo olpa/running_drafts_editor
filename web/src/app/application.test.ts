@@ -491,7 +491,7 @@ describe("application", () => {
       projectsGateway: {
         async listProjects() {
           reads.push("list");
-          return [summary];
+          return [{ ...summary, observedDurationMs: 0 }];
         },
         async getProjectDetail(projectId) {
           reads.push(`detail:${projectId}`);
@@ -601,7 +601,10 @@ describe("application", () => {
 
     expect(window.location.pathname).toBe("/projects");
     expect(testId(root, "projects-workspace")).not.toBeNull();
-    expect(root.textContent).toContain("No Projects yet.");
+    expect(root.textContent).toContain(
+      "A Project keeps related recordings together. Start one by making your first recording.",
+    );
+    expect(root.querySelectorAll("button.primary")).toHaveLength(1);
 
     const permit = holdMicrophonePermission();
     await openNewCapture(root);
@@ -626,7 +629,7 @@ describe("application", () => {
     };
     const { root, holdMicrophonePermission } = mountApplication({
       projectsGateway: {
-        listProjects: async () => [summary],
+        listProjects: async () => [{ ...summary, observedDurationMs: 0 }],
         getProjectDetail: async () => ({
           ...summary,
           serverTime: "now",

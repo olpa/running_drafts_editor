@@ -27,7 +27,15 @@ describe("authenticated v1 wire contract", () => {
       { id: "asset", isSealed: true, sealReason: "completed" },
       { id: "asset", isSealed: true, sealReason: "interrupted" },
       {
-        projects: [{ id: "project", title: "Canonical title", createdAt: "now", updatedAt: "now" }],
+        projects: [
+          {
+            id: "project",
+            title: "Canonical title",
+            createdAt: "now",
+            updatedAt: "now",
+            observedDurationMs: 1742,
+          },
+        ],
       },
       {
         id: "project",
@@ -62,7 +70,10 @@ describe("authenticated v1 wire contract", () => {
     await recording.putFrame("asset/id", frame, new AbortController().signal);
     await recording.complete("asset", 1);
     await recording.interrupt("asset");
-    expect((await projects.listProjects())[0]!.id).toBe("project");
+    expect((await projects.listProjects())[0]).toMatchObject({
+      id: "project",
+      observedDurationMs: 1742,
+    });
     expect((await projects.getProjectDetail("project")).document.sections[0]!.audioAsset.id).toBe(
       "asset",
     );

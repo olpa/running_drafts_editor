@@ -13,9 +13,11 @@ const detail: ProjectDetail = {
   document: { sections: [] },
 };
 
+const listItem = { ...detail, observedDurationMs: 0 };
+
 function fakeGateway(overrides: Partial<ProjectsGateway> = {}): ProjectsGateway {
   return {
-    listProjects: async () => [detail],
+    listProjects: async () => [listItem],
     getProjectDetail: async () => detail,
     getAudioAsset: async () => {
       throw new Error("Unexpected Audio Asset read");
@@ -40,7 +42,7 @@ describe("Projects module", () => {
   it("loads collection and detail independently", async () => {
     const projects = createProjects(fakeGateway());
     await Promise.all([projects.loadList(), projects.loadProject(projectId)]);
-    expect(projects.list.value).toEqual({ kind: "ready", value: [detail] });
+    expect(projects.list.value).toEqual({ kind: "ready", value: [listItem] });
     expect(projects.detail.value).toEqual({ kind: "ready", value: detail });
 
     projects.clearDetail();
@@ -81,6 +83,29 @@ describe("Projects module", () => {
       expect(projects.detail.value).toEqual({ kind: "notFound" });
     });
   }
+
+  it("retries a failed list and discards a pending response when private state is cleared", async () => {
+    const pending = deferred<(typeof listItem)[]>();
+    let reads = 0;
+    const projects = createProjects(
+      fakeGateway({
+        async listProjects() {
+          if (++reads === 1) throw new ApiError("GET", "/projects", 503);
+          if (reads === 2) return [listItem];
+          return pending.promise;
+        },
+      }),
+    );
+    await projects.loadList();
+    expect(projects.list.value).toEqual({ kind: "failure" });
+    await projects.loadList();
+    expect(projects.list.value).toEqual({ kind: "ready", value: [listItem] });
+    const stale = projects.loadList();
+    projects.clear();
+    pending.resolve([listItem]);
+    await stale;
+    expect(projects.list.value).toEqual({ kind: "idle" });
+  });
 
   it("delays the visible loading status", async () => {
     let showSlow!: () => void;

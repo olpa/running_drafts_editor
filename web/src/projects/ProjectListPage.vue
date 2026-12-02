@@ -1,12 +1,17 @@
 <script setup lang="ts">
+import { computed } from "vue";
 import { RouterLink, useRoute } from "vue-router";
-import { formatDateTime } from "../shared/format.ts";
+import { describeProjectList } from "./project-list-presentation.ts";
 import { useProjects } from "./projects.ts";
 
 defineEmits<{ newRecording: [] }>();
 
 const projects = useProjects();
 const route = useRoute();
+const rows = computed(() => {
+  const list = projects.list.value;
+  return list.kind === "ready" ? describeProjectList(list.value) : [];
+});
 </script>
 
 <template>
@@ -35,10 +40,12 @@ const route = useRoute();
       <button type="button" @click="projects.loadList()">Retry Projects</button>
     </div>
     <template v-else-if="projects.list.value.kind === 'ready'">
-      <p v-if="projects.list.value.value.length === 0">No Projects yet.</p>
+      <p v-if="rows.length === 0">
+        A Project keeps related recordings together. Start one by making your first recording.
+      </p>
       <ol v-else class="project-list" data-testid="project-list">
         <li
-          v-for="project in projects.list.value.value"
+          v-for="{ project, duration, updated } in rows"
           :key="project.id"
           data-testid="project-list-item"
           :data-project-id="project.id"
@@ -53,7 +60,21 @@ const route = useRoute();
           >
             {{ project.title }}
           </RouterLink>
-          <time :datetime="project.updatedAt">{{ formatDateTime(project.updatedAt) }}</time>
+          <div class="project-metadata">
+            <span data-testid="project-recording-duration">
+              <template v-if="duration">
+                <span aria-hidden="true">{{ duration.clock }}</span>
+                <span class="screen-reader-text"
+                  >Total recording duration: {{ duration.words }}</span
+                >
+              </template>
+              <template v-else>No recordings yet</template>
+            </span>
+            <time :datetime="project.updatedAt" :title="updated.exact">
+              <span aria-hidden="true">{{ updated.short }}</span>
+              <span class="screen-reader-text">Updated {{ updated.exact }}</span>
+            </time>
+          </div>
         </li>
       </ol>
     </template>
@@ -95,10 +116,19 @@ h1 {
   color: var(--accent-dark);
   overflow-wrap: anywhere;
 }
-.project-list time {
+.project-metadata {
+  display: grid;
+  gap: 0.25rem;
   flex-shrink: 0;
   color: var(--muted);
   font-size: 0.85rem;
+}
+.screen-reader-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 .route-skeleton {
   display: grid;
@@ -113,6 +143,7 @@ h1 {
   .project-list > li {
     align-items: stretch;
     flex-direction: column;
+    gap: 0.5rem;
   }
 }
 </style>

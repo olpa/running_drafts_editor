@@ -1,7 +1,6 @@
 import { computed, inject, shallowRef, type InjectionKey, type Ref } from "vue";
 import { ApiError } from "../shared/http.ts";
-import type { ProjectSummary } from "../shared/project-types.ts";
-import type { AudioAssetRead, ProjectDetail, ProjectsGateway } from "./gateway.ts";
+import type { AudioAssetRead, ProjectDetail, ProjectListItem, ProjectsGateway } from "./gateway.ts";
 import { createAssetResolution } from "./asset-resolution.ts";
 import { createSectionPlayback, type SectionPlayback } from "./section-playback.ts";
 
@@ -18,7 +17,7 @@ export interface ProjectsScheduler {
 
 /** Authenticated Project collection and complete Project-detail data. */
 export interface Projects {
-  readonly list: Readonly<Ref<ProjectLoad<readonly ProjectSummary[]>>>;
+  readonly list: Readonly<Ref<ProjectLoad<readonly ProjectListItem[]>>>;
   readonly detail: Readonly<Ref<ProjectLoad<ProjectDetail>>>;
   loadList(): Promise<void>;
   loadProject(projectId: string): Promise<void>;
@@ -48,7 +47,7 @@ export function createProjects(
     logPlayback?: (entry: Record<string, unknown>) => void;
   } = {},
 ): Projects {
-  const list = shallowRef<ProjectLoad<readonly ProjectSummary[]>>({ kind: "idle" });
+  const list = shallowRef<ProjectLoad<readonly ProjectListItem[]>>({ kind: "idle" });
   const detail = shallowRef<ProjectLoad<ProjectDetail>>({ kind: "idle" });
   let listGeneration = 0;
   let detailGeneration = 0;
