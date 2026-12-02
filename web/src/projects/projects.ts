@@ -26,11 +26,14 @@ export interface Projects {
   /** Forget all Account-owned data, for example when the Account signs out. */
   clear(): void;
   audioDownloadUrl(audioAssetId: string): string;
+  allowAudioDownload(audioAssetId: string, activatedAt: number): boolean;
   createAssetResolution: (initial: AudioAssetRead) => ReturnType<typeof createAssetResolution>;
   signInUrl(): string | undefined;
   /** Create page-local playback state for one mounted Section. */
   createPlayback(audioAssetId: string): SectionPlayback;
 }
+
+const downloadCooldownMs = 500;
 
 const browserScheduler: ProjectsScheduler = {
   schedule(delayMs, callback) {
@@ -51,6 +54,7 @@ export function createProjects(
 ): Projects {
   const list = shallowRef<ProjectLoad<readonly ProjectListItem[]>>({ kind: "idle" });
   const detail = shallowRef<ProjectLoad<ProjectDetail>>({ kind: "idle" });
+  const lastDownloadActivation = new Map<string, number>();
   let accountGeneration = 0;
   let requestedProjectId: string | undefined;
   let listGeneration = 0;
@@ -134,6 +138,7 @@ export function createProjects(
       detail.value = { kind: "idle" };
     },
     clear() {
+      lastDownloadActivation.clear();
       accountGeneration++;
       requestedProjectId = undefined;
       listGeneration++;
@@ -142,6 +147,16 @@ export function createProjects(
       detail.value = { kind: "idle" };
     },
     audioDownloadUrl: (audioAssetId) => gateway.audioDownloadUrl(audioAssetId),
+    allowAudioDownload(audioAssetId, activatedAt) {
+      const previous = lastDownloadActivation.get(audioAssetId);
+      if (previous !== undefined && activatedAt - previous < downloadCooldownMs) return false;
+
+      for (const [id, time] of lastDownloadActivation) {
+        if (activatedAt - time >= downloadCooldownMs) lastDownloadActivation.delete(id);
+      }
+      lastDownloadActivation.set(audioAssetId, activatedAt);
+      return true;
+    },
     createAssetResolution: (initial) => createAssetResolution(gateway, initial),
     signInUrl: () => options.signInUrl?.(),
     createPlayback: (audioAssetId) => {
