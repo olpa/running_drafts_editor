@@ -123,6 +123,7 @@ export function createApplication(adapters: ApplicationAdapters = {}): Applicati
     adapters.projectsGateway ?? createProjectsGateway(api, undefined, createApiRequester()),
     undefined,
     {
+      refreshUsage: () => usage.refresh({ supersedePending: true }),
       signInUrl: () => {
         const state = session.state.value;
         return state.status === "signedIn"

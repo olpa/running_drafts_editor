@@ -32,6 +32,7 @@ export interface ApiRequesterOptions {
 /** Credentialed JSON transport for the authenticated `/api/v1` contract. */
 export interface ApiRequester {
   json<T>(method: string, path: string, init?: RequestInit): Promise<T>;
+  noContent(method: string, path: string): Promise<void>;
   url(path: string): string;
   /** Re-arm expiry reporting after a successful session bootstrap. */
   markAuthenticationUsable(): void;
@@ -62,6 +63,10 @@ export function createApiRequester(options: ApiRequesterOptions = {}): ApiReques
   return {
     async json<T>(method: string, path: string, init: RequestInit = {}): Promise<T> {
       return (await (await request(method, path, init)).json()) as T;
+    },
+    async noContent(method, path) {
+      const response = await request(method, path, {});
+      if (response.status !== 204) throw new ApiError(method, path, response.status);
     },
     url: (path) => baseUrl + path,
     markAuthenticationUsable: () => {

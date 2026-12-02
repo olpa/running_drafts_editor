@@ -1,6 +1,14 @@
 <script setup lang="ts">
-import { computed, watchEffect } from "vue";
-import { RouterLink, useRoute } from "vue-router";
+import { computed, ref, useTemplateRef, watchEffect } from "vue";
+import {
+  onBeforeRouteLeave,
+  onBeforeRouteUpdate,
+  RouterLink,
+  useRoute,
+  useRouter,
+} from "vue-router";
+import { modalFocus as vModalFocus } from "../recording/modal-focus.ts";
+import { ApiError } from "../shared/http.ts";
 import { useProjects } from "./projects.ts";
 import ProjectSectionCard from "./ProjectSectionCard.vue";
 
@@ -9,6 +17,51 @@ defineEmits<{ recordMore: [projectId: string] }>();
 
 const projects = useProjects();
 const route = useRoute();
+const router = useRouter();
+const deletionOpen = ref(false);
+const deleting = ref(false);
+const deleteError = ref<ApiError | "unconfirmed" | null>(null);
+const deleteAction = useTemplateRef("deleteAction");
+const signInUrl = computed(() => projects.signInUrl());
+const sessionExpired = computed(
+  () => deleteError.value instanceof ApiError && deleteError.value.status === 401,
+);
+
+function openDeletion(): void {
+  deleteAction.value?.focus({ preventScroll: true });
+  deleteError.value = null;
+  deletionOpen.value = true;
+}
+
+function dismissDeletion(): void {
+  if (!deleting.value) deletionOpen.value = false;
+}
+
+onBeforeRouteLeave(() => !deleting.value);
+onBeforeRouteUpdate(() => {
+  if (deleting.value) return false;
+  dismissDeletion();
+  return true;
+});
+
+async function confirmDeletion(): Promise<void> {
+  if (deleting.value || deleteError.value === "unconfirmed") return;
+  deleting.value = true;
+  deleteError.value = null;
+  let deleted: boolean;
+  try {
+    deleted = await projects.deleteProject(props.projectId);
+  } catch (error) {
+    deleteError.value = error instanceof ApiError ? error : "unconfirmed";
+    return;
+  } finally {
+    deleting.value = false;
+  }
+  if (deleted) {
+    deletionOpen.value = false;
+    await router.replace(projectsLocation.value);
+  }
+}
 const projectsLocation = computed(() => ({
   name: "projects",
   query: route.query,
@@ -105,8 +158,69 @@ watchEffect(() => {
           <span aria-hidden="true">«</span>
           Back to all projects
         </RouterLink>
+        <button
+          ref="deleteAction"
+          class="danger-action delete-project"
+          type="button"
+          @click="openDeletion"
+        >
+          Delete Project
+        </button>
       </template>
     </article>
+    <div
+      v-if="deletionOpen"
+      v-modal-focus="'.cancel-deletion'"
+      class="delete-backdrop"
+      @keydown.esc.prevent="dismissDeletion"
+    >
+      <section
+        class="delete-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="delete-project-title"
+        aria-describedby="delete-project-description"
+        tabindex="-1"
+      >
+        <h2 id="delete-project-title">Delete Project?</h2>
+        <p id="delete-project-description">
+          This permanently deletes the Project, including all its sections and saved audio.
+        </p>
+        <p v-if="deleting" role="status">Deleting Project…</p>
+        <div v-if="deleteError" role="alert">
+          <p v-if="deleteError === 'unconfirmed'">
+            Couldn’t confirm deletion. Reload the page to check whether the Project is still
+            available.
+          </p>
+          <template v-else-if="deleteError.status === 401">
+            <p>Your session has expired.</p>
+            <a v-if="signInUrl" :href="signInUrl">Sign in</a>
+          </template>
+          <template v-else>
+            <p>Something went wrong.</p>
+            <p v-if="deleteError.problem?.detail">{{ deleteError.problem.detail }}</p>
+          </template>
+        </div>
+        <div class="delete-dialog-actions">
+          <button
+            class="cancel-deletion"
+            type="button"
+            :disabled="deleting"
+            @click="dismissDeletion"
+          >
+            Cancel
+          </button>
+          <button
+            class="danger-action"
+            type="button"
+            :disabled="deleting || deleteError === 'unconfirmed' || sessionExpired"
+            @click="confirmDeletion"
+          >
+            Delete Project
+          </button>
+        </div>
+      </section>
+    </div>
   </section>
 </template>
 
@@ -172,5 +286,44 @@ h1 {
   height: 5rem;
   border-radius: 8px;
   background: #eef2f7;
+}
+.delete-project {
+  justify-self: start;
+  margin-block-start: 4rem;
+  min-height: 48px;
+}
+.delete-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgb(15 23 42 / 65%);
+}
+.delete-dialog {
+  width: min(100%, 28rem);
+  max-height: 100%;
+  overflow: auto;
+  padding: 1.25rem;
+  border-radius: 8px;
+  background: var(--panel);
+}
+.delete-dialog h2 {
+  margin: 0;
+}
+.delete-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
+.delete-dialog-actions button {
+  min-height: 48px;
+}
+.danger-action {
+  color: #a32121;
+  border-color: currentColor;
 }
 </style>

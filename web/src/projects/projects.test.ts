@@ -17,6 +17,9 @@ const listItem = { ...detail, observedDurationMs: 0 };
 
 function fakeGateway(overrides: Partial<ProjectsGateway> = {}): ProjectsGateway {
   return {
+    deleteProject: async () => {
+      throw new Error("Unexpected Project deletion");
+    },
     listProjects: async () => [listItem],
     getProjectDetail: async () => detail,
     getAudioAsset: async () => {
@@ -48,6 +51,40 @@ describe("Projects module", () => {
     projects.clearDetail();
     expect(projects.detail.value).toEqual({ kind: "idle" });
     expect(projects.list.value.kind).toBe("ready");
+  });
+
+  it("drops pre-delete reads and starts usage refresh after commit", async () => {
+    const deletion = deferred<void>();
+    const staleDetail = deferred<ProjectDetail>();
+    const usageRefresh = deferred<void>();
+    let reads = 0;
+    let refreshes = 0;
+    const projects = createProjects(
+      fakeGateway({
+        deleteProject: () => deletion.promise,
+        getProjectDetail: async () => (++reads === 1 ? detail : staleDetail.promise),
+      }),
+      undefined,
+      {
+        refreshUsage: () => {
+          refreshes++;
+          return usageRefresh.promise;
+        },
+      },
+    );
+    await Promise.all([projects.loadList(), projects.loadProject(projectId)]);
+    const read = projects.loadProject(projectId);
+    const result = projects.deleteProject(projectId);
+    expect(projects.detail.value.kind).toBe("ready");
+    expect(refreshes).toBe(0);
+    deletion.resolve();
+    await expect(result).resolves.toBe(true);
+    expect(refreshes).toBe(1);
+    expect(projects.list.value).toEqual({ kind: "ready", value: [] });
+    staleDetail.resolve(detail);
+    await read;
+    expect(projects.detail.value).toEqual({ kind: "idle" });
+    usageRefresh.resolve();
   });
 
   it("ignores a stale detail response after a newer request", async () => {

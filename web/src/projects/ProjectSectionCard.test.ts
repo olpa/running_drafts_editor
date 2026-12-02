@@ -31,6 +31,7 @@ function setup(initial = asset) {
   }));
   const confirmEnded = vi.fn(async () => initial);
   const gateway = {
+    deleteProject: vi.fn(unused),
     listProjects: vi.fn(unused),
     getProjectDetail: vi.fn(unused),
     getAudioAsset,
