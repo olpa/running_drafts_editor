@@ -20,8 +20,8 @@ function tabbableControls(container: HTMLElement): HTMLElement[] {
 }
 
 /** Browser adapter for a modal's focus, Escape, and background interaction. */
-export const modalFocus: ObjectDirective<HTMLElement> = {
-  mounted(element) {
+export const modalFocus: ObjectDirective<HTMLElement, string | undefined> = {
+  mounted(element, { value: initialFocus }) {
     const previous = document.activeElement;
     const dialog = element.querySelector<HTMLElement>('[role="dialog"]');
     const focusDialog = () => dialog?.focus({ preventScroll: true });
@@ -81,7 +81,9 @@ export const modalFocus: ObjectDirective<HTMLElement> = {
     };
     element.addEventListener("keydown", keydown);
     element.addEventListener("pointerdown", preserveBackdropFocus);
-    focusDialog();
+    const initialControl = initialFocus && element.querySelector<HTMLElement>(initialFocus);
+    if (initialControl) initialControl.focus({ preventScroll: true });
+    else focusDialog();
     const contentObserver = new MutationObserver(restoreModalFocus);
     contentObserver.observe(element, {
       subtree: true,

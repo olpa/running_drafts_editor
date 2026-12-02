@@ -93,6 +93,9 @@ function storyGateway(id: number): ProjectsGateway {
     throw new Error("Project reads are outside this player-only story.");
   };
   return {
+    deleteProject: async () => {
+      throw new Error("Unexpected Project deletion");
+    },
     listProjects: async () => [],
     getProjectDetail: unused,
     getAudioAsset: async () => {

@@ -133,7 +133,12 @@ function sessionBackend() {
 const mounted: Application[] = [];
 const roots: HTMLElement[] = [];
 
-function mountApplication(adapters: ApplicationAdapters = {}) {
+function mountApplication(
+  adapters: ApplicationAdapters = {},
+  deleteProject: ProjectsGateway["deleteProject"] = async () => {
+    throw new Error("Unexpected Project deletion");
+  },
+) {
   const captures: FakeCapture[] = [];
   let frameTick: (() => void) | null = null;
   let microphonePermission: Promise<void> | undefined;
@@ -143,6 +148,7 @@ function mountApplication(adapters: ApplicationAdapters = {}) {
     sessionGateway: gateway,
     recordingGateway,
     projectsGateway: {
+      deleteProject,
       listProjects: async () => [],
       getProjectDetail: async (projectId) => ({
         id: projectId,
@@ -489,6 +495,9 @@ describe("application", () => {
     };
     const { root } = mountApplication({
       projectsGateway: {
+        async deleteProject() {
+          throw new Error("Unexpected Project deletion");
+        },
         async listProjects() {
           reads.push("list");
           return [{ ...summary, observedDurationMs: 0 }];
@@ -523,7 +532,8 @@ describe("application", () => {
     expect(testId(root, "authentication")).toBeNull();
     expect(testId(root, "usage-summary")).toBeNull();
     expect(detail.firstElementChild).toBe(backLinks[0]);
-    expect(detail.lastElementChild).toBe(backLinks[1]);
+    expect(detail.lastElementChild?.previousElementSibling).toBe(backLinks[1]);
+    expect(detail.lastElementChild).toBe(button(detail, "Delete Project"));
     expect(
       detail
         .querySelector(".empty-sections")
@@ -559,6 +569,9 @@ describe("application", () => {
     window.history.replaceState(null, "", "/projects/not-a-uuid");
     const { root } = mountApplication({
       projectsGateway: {
+        deleteProject: async () => {
+          throw new Error("Unexpected Project deletion");
+        },
         listProjects: async () => [],
         getProjectDetail: async () => {
           throw new ApiError("GET", "/projects/not-a-uuid", 404);
@@ -629,6 +642,9 @@ describe("application", () => {
     };
     const { root, holdMicrophonePermission } = mountApplication({
       projectsGateway: {
+        deleteProject: async () => {
+          throw new Error("Unexpected Project deletion");
+        },
         listProjects: async () => [{ ...summary, observedDurationMs: 0 }],
         getProjectDetail: async () => ({
           ...summary,
@@ -667,6 +683,108 @@ describe("application", () => {
     expect(window.location.pathname).toBe("/projects/project-link");
     expect(window.location.search + window.location.hash).toBe("?keep=1#notes");
     expect(document.activeElement).toBe(root.querySelector("#project-detail-title"));
+  });
+
+  it("confirms deletion with keyboard focus and replaces the Project route after commit", async () => {
+    window.history.replaceState(null, "", "/projects/project-a");
+    const deletion = deferred<void>();
+    const deleteProject = vi.fn(() => deletion.promise);
+    const { root, application } = mountApplication({}, deleteProject);
+    await flushPromises();
+
+    const trigger = button(root, "Delete Project")!;
+    trigger.click();
+    await flushPromises();
+    const dialog = root.querySelector<HTMLElement>('[aria-labelledby="delete-project-title"]')!;
+    const cancel = button(dialog, "Cancel")!;
+    expect(document.activeElement).toBe(cancel);
+    cancel.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await flushPromises();
+    expect(document.activeElement).toBe(trigger);
+    expect(deleteProject).not.toHaveBeenCalled();
+
+    trigger.click();
+    await flushPromises();
+    const reopened = root.querySelector<HTMLElement>('[aria-labelledby="delete-project-title"]')!;
+    const submit = button(reopened, "Delete Project")!;
+    const replace = vi.spyOn(application.router, "replace");
+    submit.click();
+    submit.click();
+    await flushPromises();
+    expect(deleteProject).toHaveBeenCalledExactlyOnceWith("project-a");
+    expect(submit.disabled).toBe(true);
+    expect(button(reopened, "Cancel")?.disabled).toBe(true);
+    reopened.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(window.location.pathname).toBe("/projects/project-a");
+    await flushPromises();
+    expect(reopened.isConnected).toBe(true);
+
+    deletion.resolve();
+    await flushPromises();
+    expect(replace).toHaveBeenCalledWith({ name: "projects", query: {}, hash: "" });
+    expect(window.location.pathname).toBe("/projects");
+    expect(document.activeElement).toBe(root.querySelector("#projects-title"));
+    expect(reopened.isConnected).toBe(false);
+  });
+
+  it.each([
+    [
+      new ApiError("DELETE", "/projects/project-a", 404, { detail: "Project is unavailable." }),
+      "Something went wrong. Project is unavailable.",
+      false,
+    ],
+    [
+      new ApiError("DELETE", "/projects/project-a", 503, { detail: "Database unavailable." }),
+      "Something went wrong. Database unavailable.",
+      false,
+    ],
+    [new ApiError("DELETE", "/projects/project-a", 401), "Your session has expired. Sign in", true],
+    [
+      new TypeError("Failed to fetch"),
+      "Couldn’t confirm deletion. Reload the page to check whether the Project is still available.",
+      false,
+    ],
+  ])("keeps a failed deletion in the dialog (%s)", async (error, message, signIn) => {
+    window.history.replaceState(null, "", "/projects/project-a");
+    const { root } = mountApplication({}, async () => {
+      throw error;
+    });
+    await flushPromises();
+
+    button(root, "Delete Project")!.click();
+    await flushPromises();
+    const dialog = root.querySelector<HTMLElement>('[aria-labelledby="delete-project-title"]')!;
+    button(dialog, "Delete Project")!.click();
+    await flushPromises();
+
+    const alert = dialog.querySelector('[role="alert"]');
+    expect(
+      [...(alert?.children ?? [])]
+        .map((node) => node.textContent?.trim().replace(/\s+/gu, " "))
+        .join(" "),
+    ).toBe(message);
+    expect(Boolean(alert?.querySelector("a[href]"))).toBe(signIn);
+    expect(window.location.pathname).toBe("/projects/project-a");
+    expect(testId(root, "project-detail")).not.toBeNull();
+  });
+
+  it("makes Delete Project unreachable while Capture is open", async () => {
+    window.history.replaceState(null, "", "/projects/project-a");
+    const { root, holdMicrophonePermission } = mountApplication();
+    await flushPromises();
+
+    const trigger = button(root, "Delete Project")!;
+    const permit = holdMicrophonePermission();
+    testId(root, "record-more")!.click();
+    await flushPromises();
+    expect(testId(root, "capture-modal")).not.toBeNull();
+    expect(trigger.closest("main")?.inert).toBe(true);
+
+    testId(root, "close-capture")!.click();
+    permit();
+    await flushPromises();
+    expect(testId(root, "capture-modal")).toBeNull();
+    expect(trigger.closest("main")?.inert).toBeFalsy();
   });
 
   it("makes routed content inert while Capture is open and restores its trigger", async () => {

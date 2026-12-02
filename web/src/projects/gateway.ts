@@ -26,9 +26,10 @@ export interface PlaybackProbeResult {
   referenceId: string | null;
 }
 
-/** Backend reads the Project browser needs. */
+/** Backend operations for the Project browser. */
 export interface ProjectsGateway {
   listProjects(): Promise<ProjectListItem[]>;
+  deleteProject(projectId: string): Promise<void>;
   getProjectDetail(projectId: string): Promise<ProjectDetail>;
   getAudioAsset(audioAssetId: string): Promise<AudioAssetRead>;
   confirmEnded(audioAssetId: string, frameCount: number): Promise<AudioAssetSummary>;
@@ -40,8 +41,8 @@ export interface ProjectsGateway {
 export function createProjectsGateway(
   api: ApiRequester,
   request: typeof fetch = fetch.bind(window),
-  // Asset actions report session expiry inline on the selected card.
-  assetApi: ApiRequester = api,
+  // Detail actions report session expiry inline on the selected card.
+  detailApi: ApiRequester = api,
 ): ProjectsGateway {
   async function playbackRequest(
     method: "HEAD" | "GET",
@@ -66,10 +67,11 @@ export function createProjectsGateway(
       const result = await api.json<{ projects: ProjectListItem[] }>("GET", "/projects");
       return result.projects;
     },
+    deleteProject: (id) => detailApi.noContent("DELETE", `/projects/${encodeURIComponent(id)}`),
     getProjectDetail: (projectId) => api.json("GET", `/projects/${encodeURIComponent(projectId)}`),
-    getAudioAsset: (id) => assetApi.json("GET", `/audio-assets/${encodeURIComponent(id)}`),
+    getAudioAsset: (id) => detailApi.json("GET", `/audio-assets/${encodeURIComponent(id)}`),
     confirmEnded: (id, frameCount) =>
-      assetApi.json("POST", `/audio-assets/${encodeURIComponent(id)}/confirm-ended`, {
+      detailApi.json("POST", `/audio-assets/${encodeURIComponent(id)}/confirm-ended`, {
         headers: jsonHeaders(),
         body: JSON.stringify({ frameCount }),
       }),

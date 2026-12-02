@@ -52,6 +52,7 @@ const Review = defineComponent({
       projectsKey,
       createProjects(
         {
+          deleteProject: unused,
           listProjects: unused,
           getProjectDetail: unused,
           getAudioAsset: async (id) => {

@@ -44,6 +44,21 @@ describe("Usage", () => {
     expect(usage.status.value).toBe("idle");
   });
 
+  it("can supersede a usage read that started before a mutation", async () => {
+    const before = deferred<UsageSnapshot>();
+    const after = deferred<UsageSnapshot>();
+    const requests = [before, after];
+    const usage = createUsage({ current: () => requests.shift()!.promise });
+    usage.setAccount(account("one"));
+
+    const refreshed = usage.refresh({ supersedePending: true });
+    after.resolve(sample(5));
+    await refreshed;
+    before.resolve(sample(100));
+    await Promise.resolve();
+    expect(usage.snapshot.value?.audioStorage.usedBytes).toBe(5);
+  });
+
   it("keeps the last snapshot after failure and lets overlapping results publish in completion order", async () => {
     const initial = deferred<UsageSnapshot>();
     const failure = deferred<UsageSnapshot>();

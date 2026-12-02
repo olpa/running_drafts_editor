@@ -11,7 +11,7 @@ export interface Usage {
   /** Change the Account whose private usage may be published. */
   setAccount(accountId: AccountId | null): void;
   /** Refresh without blocking the action that requested it. */
-  refresh(): Promise<void>;
+  refresh(options?: { supersedePending?: boolean }): Promise<void>;
   dispose(): void;
 }
 
@@ -30,9 +30,10 @@ export function createUsage(gateway: UsageGateway): Usage {
     requests.clear();
   }
 
-  async function refresh(): Promise<void> {
+  async function refresh({ supersedePending = false } = {}): Promise<void> {
     const requestedAccount = accountId;
     if (disposed || requestedAccount === null) return;
+    if (supersedePending) cancel();
     const requestedGeneration = generation;
     const controller = new AbortController();
     requests.add(controller);

@@ -21,6 +21,7 @@ export interface Projects {
   readonly detail: Readonly<Ref<ProjectLoad<ProjectDetail>>>;
   loadList(): Promise<void>;
   loadProject(projectId: string): Promise<void>;
+  deleteProject(projectId: string): Promise<boolean>;
   clearDetail(): void;
   /** Forget all Account-owned data, for example when the Account signs out. */
   clear(): void;
@@ -42,6 +43,7 @@ export function createProjects(
   gateway: ProjectsGateway,
   scheduler: ProjectsScheduler = browserScheduler,
   options: {
+    refreshUsage?: () => Promise<void>;
     signInUrl?: () => string | undefined;
     signInAgain?: () => void;
     logPlayback?: (entry: Record<string, unknown>) => void;
@@ -49,6 +51,8 @@ export function createProjects(
 ): Projects {
   const list = shallowRef<ProjectLoad<readonly ProjectListItem[]>>({ kind: "idle" });
   const detail = shallowRef<ProjectLoad<ProjectDetail>>({ kind: "idle" });
+  let accountGeneration = 0;
+  let requestedProjectId: string | undefined;
   let listGeneration = 0;
   let detailGeneration = 0;
 
@@ -91,6 +95,7 @@ export function createProjects(
       );
     },
     loadProject(projectId) {
+      requestedProjectId = projectId;
       const generation = ++detailGeneration;
       return load(
         generation,
@@ -101,11 +106,36 @@ export function createProjects(
         detail.value.kind === "ready" && detail.value.value.id === projectId,
       );
     },
+    async deleteProject(projectId) {
+      const generation = accountGeneration;
+      await gateway.deleteProject(projectId);
+      if (generation !== accountGeneration) return false;
+
+      // Reads started before the delete can still return a pre-delete snapshot.
+      listGeneration++;
+      if (list.value.kind === "ready") {
+        list.value = {
+          kind: "ready",
+          value: list.value.value.filter(({ id }) => id !== projectId),
+        };
+      } else {
+        list.value = { kind: "idle" };
+      }
+      if (requestedProjectId === projectId) {
+        detailGeneration++;
+        detail.value = { kind: "idle" };
+      }
+      void options.refreshUsage?.();
+      return true;
+    },
     clearDetail() {
+      requestedProjectId = undefined;
       detailGeneration++;
       detail.value = { kind: "idle" };
     },
     clear() {
+      accountGeneration++;
+      requestedProjectId = undefined;
       listGeneration++;
       detailGeneration++;
       list.value = { kind: "idle" };
