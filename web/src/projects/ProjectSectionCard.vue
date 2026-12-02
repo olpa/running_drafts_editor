@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, useId } from "vue";
-import { formatDateTime } from "../shared/format.ts";
+import { describeDuration, formatDateTime } from "../shared/format.ts";
 import type { SectionSummary } from "./gateway.ts";
 import { useProjects } from "./projects.ts";
 import { withSectionActionFocus } from "./section-action-focus.ts";
@@ -31,6 +31,9 @@ const actions = ref<globalThis.HTMLButtonElement | null>(null);
 const actionsOpen = ref(false);
 const actionsId = useId();
 const empty = computed(() => asset.value.frameCount === 0);
+const duration = computed(() =>
+  empty.value ? null : describeDuration(asset.value.observedDurationMs),
+);
 const metadataConflict = computed(() => {
   const reason = asset.value.sealReason;
   return (
@@ -87,7 +90,16 @@ onBeforeUnmount(resolution.dispose);
     :data-sealed="String(!open)"
     :data-seal-reason="asset.sealReason ?? (open ? 'open' : undefined)"
   >
-    <h2 ref="heading" class="section-title" tabindex="-1">Section {{ section.position + 1 }}</h2>
+    <div class="section-heading">
+      <h2 ref="heading" class="section-title" tabindex="-1">Section {{ section.position + 1 }}</h2>
+      <p v-if="!unavailable" class="section-metadata">
+        <template v-if="duration">
+          <span aria-hidden="true">{{ duration.clock }} · </span>
+          <span class="screen-reader-text">Recording duration: {{ duration.words }}. </span>
+        </template>
+        <time :datetime="asset.createdAt">{{ formatDateTime(asset.createdAt) }}</time>
+      </p>
+    </div>
     <SectionAudioPlayer
       v-if="!unavailable && !empty"
       class="row-player"
@@ -128,11 +140,8 @@ onBeforeUnmount(resolution.dispose);
           This recording may still be running in another browser, or its page may have closed before
           it finished.{{ empty ? "" : " Audio secured so far is available to play." }}
         </p>
-        <p v-if="!empty">
-          {{ (asset.observedDurationMs / 1000).toFixed(1) }} seconds secured
-          <span v-if="lastActivity !== null">
-            · Last activity {{ formatDateTime(new Date(lastActivity).toISOString()) }}
-          </span>
+        <p v-if="!empty && lastActivity !== null">
+          Last activity {{ formatDateTime(new Date(lastActivity).toISOString()) }}
         </p>
         <p v-if="!validCount" class="asset-error" role="alert">
           Could not load the frame count for this audio.
@@ -179,12 +188,28 @@ onBeforeUnmount(resolution.dispose);
   border-radius: 8px;
   background: var(--panel);
 }
-.section-title {
+.section-heading {
   grid-area: 1 / 1;
-  margin: 0;
+  min-width: 0;
   padding-inline-start: 0.25rem;
+}
+.section-title {
+  margin: 0;
   font-size: 1rem;
   overflow-wrap: anywhere;
+}
+.section-metadata {
+  margin: 0.2rem 0 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+.screen-reader-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 .row-player {
   display: contents;

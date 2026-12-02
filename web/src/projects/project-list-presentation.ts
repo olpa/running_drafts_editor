@@ -1,28 +1,7 @@
-import { formatClock } from "../shared/format.ts";
+import { describeDuration } from "../shared/format.ts";
 import type { ProjectListItem } from "./gateway.ts";
 
-type Duration = { clock: string; words: string };
 type Updated = { short: string; exact: string };
-
-function describeDuration(ms: number): Duration | null {
-  if (ms === 0) return null;
-  const totalSeconds = Math.floor(ms / 1000);
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = totalSeconds % 60;
-  const clock = hours
-    ? `${hours}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`
-    : formatClock(ms);
-  const words = [
-    { value: hours, unit: "hour" },
-    { value: minutes, unit: "minute" },
-    { value: seconds, unit: "second" },
-  ]
-    .filter(({ value }) => value > 0)
-    .map(({ value, unit }) => `${value} ${unit}${value === 1 ? "" : "s"}`)
-    .join(", ");
-  return { clock, words: words || "0 seconds" };
-}
 
 function localDay(date: Date): string {
   return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
