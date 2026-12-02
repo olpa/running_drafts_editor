@@ -31,6 +31,8 @@ class FakeCapture implements MicrophoneCapture {
     this.onFrame = onFrame;
   }
   requestFrame(): void {}
+  pause(): void {}
+  resume(): void {}
   async stop(): Promise<void> {}
   readLevel(): { averagePercent: number; peakPercent: number } | null {
     return this.level;
@@ -301,7 +303,7 @@ describe("RecordingPanel", () => {
     expect(wrapper.get("[data-testid=project-title]").text()).toBe("New Project");
   });
 
-  it("starts, shows capture state, and stops from the same control", async () => {
+  it("keeps Stop recording primary below the status while recording and paused", async () => {
     const { recording, played } = harness();
     recording.setSessionAccount(ACCOUNT_A);
     const wrapper = mountPanel(recording);
@@ -314,6 +316,9 @@ describe("RecordingPanel", () => {
     const stop = wrapper.get("[data-testid=start]");
     expect(stop.attributes("data-mode")).toBe("stop");
     expect(stop.text()).toBe("Stop recording");
+    expect(wrapper.get("button.primary").element).toBe(stop.element);
+    expect(wrapper.get(".elapsed-controls").text()).toContain("Pause");
+    expect(wrapper.get("header").find("[data-mode=stop]").exists()).toBe(false);
     expect(wrapper.get("[data-testid=capture-indicator]").attributes("data-capturing")).toBe(
       "true",
     );
@@ -323,6 +328,15 @@ describe("RecordingPanel", () => {
     expect(wrapper.get("[data-testid=project-title]").text()).toBe("Canonical");
     expect(wrapper.get("[data-testid=microphone-level]").attributes("aria-valuenow")).toBe("42");
     expect(wrapper.get("[data-testid=microphone-level]").findAll("span")).toHaveLength(1);
+
+    await wrapper.get(".elapsed-controls button").trigger("click");
+    expect(wrapper.get(".elapsed-controls button").text()).toBe("Resume recording");
+    expect(wrapper.get("button.primary").element).toBe(stop.element);
+    await stop.trigger("click");
+    await flushPromises();
+    expect(wrapper.find("[data-mode=stop]").exists()).toBe(false);
+    wrapper.unmount();
+    recording.dispose();
   });
 
   it("controls every cue through an accessible transient master volume", async () => {
