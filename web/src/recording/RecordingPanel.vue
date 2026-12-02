@@ -83,18 +83,10 @@ const secured = computed(() => section.value?.securedMs || 0);
           </button>
         </div>
         <button
-          v-if="mode === 'stop'"
-          type="button"
-          class="recording-action stop-control"
-          data-testid="start"
-          data-mode="stop"
-          @click="recording.stop()"
-        >
-          <span class="stop-icon" aria-hidden="true"></span>
-          Stop recording
-        </button>
-        <button
-          v-else-if="!singleRun || !stopped || (snapshot.startProblem && !snapshot.hasPendingWork)"
+          v-if="
+            mode !== 'stop' &&
+            (!singleRun || !stopped || (snapshot.startProblem && !snapshot.hasPendingWork))
+          "
           type="button"
           data-testid="start"
           :data-mode="mode"
@@ -141,6 +133,17 @@ const secured = computed(() => section.value?.securedMs || 0);
     <span class="visually-hidden" role="status">{{
       delayed ? "Upload delayed. Retrying." : ""
     }}</span>
+    <button
+      v-if="mode === 'stop'"
+      type="button"
+      class="primary recording-action stop-control"
+      data-testid="start"
+      data-mode="stop"
+      @click="recording.stop()"
+    >
+      <span class="stop-icon" aria-hidden="true"></span>
+      Stop recording
+    </button>
     <div v-if="delayed" class="delivery-delay">
       <span data-testid="capture-delay" aria-hidden="true">Upload delayed. Retrying.</span>
       <slot name="delay-action" />
@@ -228,8 +231,12 @@ const secured = computed(() => section.value?.securedMs || 0);
     flex-basis: 100%;
   }
 }
-.stop-control {
-  margin-inline-start: auto;
+.recording-action.stop-control {
+  display: flex;
+  justify-content: center;
+  width: min(100%, 20rem);
+  min-height: 3rem;
+  margin: 0.5rem auto 0.75rem;
 }
 .elapsed-controls {
   display: flex;

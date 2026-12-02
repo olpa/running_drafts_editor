@@ -26,8 +26,8 @@ function setup(initial = asset) {
     throw new Error("Unexpected request");
   };
   const getAudioAsset = vi.fn(async () => ({
-    audioAsset: { ...initial, frameCount: 2, observedDurationMs: 2000 },
-    serverTime: old,
+    audioAsset: { ...initial, updatedAt: recent, frameCount: 2, observedDurationMs: 2000 },
+    serverTime: "2026-11-25T12:01:15Z",
   }));
   const confirmEnded = vi.fn(async () => initial);
   const gateway = {
@@ -55,7 +55,9 @@ describe("Project Section card", () => {
     await wrapper.get(".unfinished button").trigger("click");
     await flushPromises();
     expect(wrapper.getComponent(SectionAudioPlayer).element).toBe(player);
-    expect(wrapper.text()).toContain("2.0 seconds secured");
+    expect(wrapper.get(".section-metadata").text()).toContain("0:02");
+    expect(wrapper.get(".section-metadata").text()).toContain("Recording duration: 2 seconds");
+    expect(wrapper.get(".section-metadata time").attributes("datetime")).toBe(start);
     expect(wrapper.get(".unfinished button").text()).toBe("Confirm recording has ended");
     expect(gateway.getAudioAsset).toHaveBeenCalledWith("asset");
     expect(gateway.listProjects).not.toHaveBeenCalled();
@@ -77,6 +79,8 @@ describe("Project Section card", () => {
     await button.trigger("click");
     await flushPromises();
     expect(wrapper.text()).toContain("No audio has been secured yet");
+    expect(wrapper.get(".section-metadata time").attributes("datetime")).toBe(start);
+    expect(wrapper.get(".section-metadata").text()).not.toContain("Recording duration");
     expect(wrapper.findComponent(SectionAudioPlayer).exists()).toBe(false);
     await wrapper.get(".unfinished button").trigger("click");
     await flushPromises();

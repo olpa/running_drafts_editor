@@ -7,6 +7,10 @@ export interface SectionSummary {
   audioAsset: AudioAssetSummary;
 }
 
+export interface ProjectListItem extends ProjectSummary {
+  observedDurationMs: number;
+}
+
 export interface ProjectDetail extends ProjectSummary {
   serverTime: string;
   document: { sections: SectionSummary[] };
@@ -24,7 +28,7 @@ export interface PlaybackProbeResult {
 
 /** Backend reads the Project browser needs. */
 export interface ProjectsGateway {
-  listProjects(): Promise<ProjectSummary[]>;
+  listProjects(): Promise<ProjectListItem[]>;
   getProjectDetail(projectId: string): Promise<ProjectDetail>;
   getAudioAsset(audioAssetId: string): Promise<AudioAssetRead>;
   confirmEnded(audioAssetId: string, frameCount: number): Promise<AudioAssetSummary>;
@@ -59,7 +63,7 @@ export function createProjectsGateway(
 
   return {
     async listProjects() {
-      const result = await api.json<{ projects: ProjectSummary[] }>("GET", "/projects");
+      const result = await api.json<{ projects: ProjectListItem[] }>("GET", "/projects");
       return result.projects;
     },
     getProjectDetail: (projectId) => api.json("GET", `/projects/${encodeURIComponent(projectId)}`),
