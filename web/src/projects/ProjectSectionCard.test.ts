@@ -2,7 +2,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "../shared/http.ts";
 import type { AudioAssetSummary } from "../shared/project-types.ts";
-import { createProjects, projectsKey } from "./projects.ts";
+import { createProjects, projectsKey, type Projects } from "./projects.ts";
 import ProjectSectionCard from "./ProjectSectionCard.vue";
 import SectionAudioPlayer from "./SectionAudioPlayer.vue";
 
@@ -21,7 +21,7 @@ const asset: AudioAssetSummary = {
   mediaType: "audio/webm;codecs=opus",
 };
 
-function setup(initial = asset) {
+function setup(initial = asset, sharedProjects?: Projects) {
   const unused = async () => {
     throw new Error("Unexpected request");
   };
@@ -36,17 +36,19 @@ function setup(initial = asset) {
     getProjectDetail: vi.fn(unused),
     getAudioAsset,
     confirmEnded,
-    audioDownloadUrl: () => "/asset/download",
+    audioDownloadUrl: (id: string) => `/${id}/download`,
     resolvePlaybackUrl: unused,
     probePlayback: unused,
   };
-  const projects = createProjects(gateway, undefined, { signInUrl: () => "/auth/login/provider" });
+  const projects =
+    sharedProjects ??
+    createProjects(gateway, undefined, { signInUrl: () => "/auth/login/provider" });
   const wrapper = mount(ProjectSectionCard, {
     props: { section: { id: "section", position: 0, audioAsset: initial }, serverTime: recent },
     global: { provide: { [projectsKey as symbol]: projects } },
     attachTo: document.body,
   });
-  return { wrapper, gateway };
+  return { wrapper, gateway, projects };
 }
 
 describe("Project Section card", () => {
@@ -112,6 +114,57 @@ describe("Project Section card", () => {
       wrapper.unmount();
     },
   );
+
+  it("allows native downloads immediately and silently suppresses rapid repeats per Audio Asset", async () => {
+    const sealed = { ...asset, isSealed: true, sealReason: "completed" } as const;
+    const first = setup(sealed);
+    const second = setup({ ...sealed, id: "another-asset" }, first.projects);
+    const firstLink = first.wrapper.get("[data-testid=audio-download]").element;
+    const secondLink = second.wrapper.get("[data-testid=audio-download]").element;
+    const actions = first.wrapper.get('button[aria-label="Actions for Section 1"]');
+
+    function allowsNativeDownload(
+      link: Element,
+      at: number,
+      input: "pointer" | "keyboard" | "middle",
+    ): boolean {
+      // Enter on a native link dispatches a click with detail 0.
+      const event = new MouseEvent(input === "middle" ? "auxclick" : "click", {
+        bubbles: true,
+        cancelable: true,
+        button: input === "middle" ? 1 : 0,
+        detail: input === "keyboard" ? 0 : 1,
+      });
+      Object.defineProperty(event, "timeStamp", { value: at });
+      let allowed = false;
+      link.addEventListener(
+        event.type,
+        () => {
+          allowed = !event.defaultPrevented;
+          event.preventDefault(); // Keep jsdom from attempting navigation.
+        },
+        { once: true },
+      );
+      link.dispatchEvent(event);
+      return allowed;
+    }
+
+    await actions.trigger("click");
+    expect(allowsNativeDownload(firstLink, 100, "pointer")).toBe(true);
+    await flushPromises();
+    expect(actions.attributes("aria-expanded")).toBe("false");
+    await actions.trigger("click");
+    expect(allowsNativeDownload(firstLink, 101, "pointer")).toBe(false);
+    expect(allowsNativeDownload(firstLink, 200, "keyboard")).toBe(false);
+    expect(allowsNativeDownload(firstLink, 300, "middle")).toBe(false);
+    expect(allowsNativeDownload(secondLink, 400, "keyboard")).toBe(true);
+    expect(allowsNativeDownload(firstLink, 599, "keyboard")).toBe(false);
+    expect(actions.attributes("aria-expanded")).toBe("true");
+    expect(allowsNativeDownload(firstLink, 600, "keyboard")).toBe(true);
+
+    first.wrapper.unmount();
+    second.wrapper.unmount();
+  });
 
   it("keeps playback and download when lifecycle flags are missing", () => {
     const malformed = { ...asset };

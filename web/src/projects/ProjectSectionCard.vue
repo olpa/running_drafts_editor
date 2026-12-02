@@ -70,6 +70,15 @@ function handleActionsFocusOut(event: globalThis.FocusEvent): void {
   closeActions();
 }
 
+function activateDownload(event: globalThis.MouseEvent): void {
+  if (event.defaultPrevented || (event.type === "auxclick" && event.button !== 1)) return;
+  if (!projects.allowAudioDownload(asset.value.id, event.timeStamp)) {
+    event.preventDefault();
+    return;
+  }
+  closeActions(true);
+}
+
 function activate(event: globalThis.MouseEvent): Promise<void> {
   return withSectionActionFocus(
     event,
@@ -127,7 +136,8 @@ onBeforeUnmount(resolution.dispose);
         <a
           data-testid="audio-download"
           :href="projects.audioDownloadUrl(asset.id)"
-          @click="closeActions(true)"
+          @click="activateDownload"
+          @auxclick="activateDownload"
         >
           Download
         </a>
