@@ -60,7 +60,7 @@ const rows = computed(() => {
           >
             {{ project.title }}
           </RouterLink>
-          <div class="project-metadata">
+          <p class="project-metadata">
             <span data-testid="project-recording-duration">
               <template v-if="duration">
                 <span aria-hidden="true">{{ duration.clock }}</span>
@@ -70,11 +70,12 @@ const rows = computed(() => {
               </template>
               <template v-else>No recordings yet</template>
             </span>
+            <span aria-hidden="true"> · </span>
             <time :datetime="project.updatedAt" :title="updated.exact">
               <span aria-hidden="true">{{ updated.short }}</span>
               <span class="screen-reader-text">Updated {{ updated.exact }}</span>
             </time>
-          </div>
+          </p>
         </li>
       </ol>
     </template>
@@ -102,24 +103,18 @@ h1 {
   list-style: none;
 }
 .project-list > li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
   padding: 1rem;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--panel);
 }
 .project-list a {
-  min-width: 0;
   color: var(--accent-dark);
   overflow-wrap: anywhere;
 }
 .project-metadata {
-  display: grid;
-  gap: 0.25rem;
-  flex-shrink: 0;
+  margin: 0.2rem 0 0;
+  overflow-wrap: anywhere;
   color: var(--muted);
   font-size: 0.85rem;
 }
@@ -138,12 +133,5 @@ h1 {
   height: 3.5rem;
   border-radius: 8px;
   background: #eef2f7;
-}
-@media (max-width: 560px) {
-  .project-list > li {
-    align-items: stretch;
-    flex-direction: column;
-    gap: 0.5rem;
-  }
 }
 </style>
