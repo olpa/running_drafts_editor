@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import LegalFooter from "../app/LegalFooter.vue";
 import ProductHeader from "../app/ProductHeader.vue";
+import { termsUrl } from "../app/policy-links.ts";
 import landingIntro from "./landing-intro.html?raw";
 import recordingWorkflow from "./recording-workflow-variant.png";
 import { useSession } from "./session.ts";
 
 const session = useSession();
+const acceptedTerms = ref(false);
 const state = computed(() => session.state.value);
 const [introduction, landingDetails] = landingIntro.split("<!-- audio-saving -->");
 const [audioSaving, signInCopy] = landingDetails!.split("<!-- sign-in -->");
@@ -47,9 +49,21 @@ const [audioSaving, signInCopy] = landingDetails!.split("<!-- sign-in -->");
           Try again
         </button>
         <template v-else-if="state.status === 'signedOut'">
-          <button v-if="state.loginAllowed" class="primary" @click="session.login('google')">
-            Sign in with Google
-          </button>
+          <template v-if="state.loginAllowed">
+            <p v-if="termsUrl" class="signup-terms">
+              <label>
+                <input v-model="acceptedTerms" type="checkbox" />
+                For new users: I accept the Terms of Service
+              </label>
+              <a :href="termsUrl">Read the Terms</a>
+            </p>
+            <button
+              class="primary"
+              @click="session.login('google', Boolean(termsUrl && acceptedTerms))"
+            >
+              Sign in with Google
+            </button>
+          </template>
           <button v-if="state.logoutUnconfirmed" @click="session.logout()">Retry logout</button>
         </template>
       </div>
@@ -116,6 +130,11 @@ const [audioSaving, signInCopy] = landingDetails!.split("<!-- sign-in -->");
   border: 1px solid #becdc1;
   border-radius: 8px;
   background: #edf2eb;
+}
+.signup-terms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.8rem;
 }
 button {
   min-height: 48px;

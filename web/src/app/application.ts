@@ -97,6 +97,23 @@ export function createApplication(adapters: ApplicationAdapters = {}): Applicati
   const api = createApiRequester({
     onAuthenticationExpired: () => session.authenticationExpired(),
   });
+  function reportTermsRejection<Args extends unknown[], Result>(
+    write: (...args: Args) => Promise<Result>,
+  ): (...args: Args) => Promise<Result> {
+    return async (...args) => {
+      const report = session.termsRejectionHandler();
+      try {
+        return await write(...args);
+      } catch (error) {
+        report(error);
+        throw error;
+      }
+    };
+  }
+
+  const recordingGateway = adapters.recordingGateway ?? createRecordingGateway(api);
+  const projectsGateway =
+    adapters.projectsGateway ?? createProjectsGateway(api, undefined, createApiRequester());
   const cues = adapters.cues ?? new CuePlayer();
   const usage = createUsage(adapters.usageGateway ?? createUsageGateway(api));
   const allowanceFeedback = createAllowanceFeedback(cues, adapters.environment?.scheduler);
@@ -105,7 +122,16 @@ export function createApplication(adapters: ApplicationAdapters = {}): Applicati
   const recording = createApplicationCapture({
     config,
     environment: {
-      gateway: adapters.recordingGateway ?? createRecordingGateway(api),
+      gateway: {
+        createProject: reportTermsRejection((key, title) =>
+          recordingGateway.createProject(key, title),
+        ),
+        createSection: reportTermsRejection((id, key) => recordingGateway.createSection(id, key)),
+        getProject: (id) => recordingGateway.getProject(id),
+        putFrame: (id, frame, signal) => recordingGateway.putFrame(id, frame, signal),
+        complete: (id, count) => recordingGateway.complete(id, count),
+        interrupt: (id) => recordingGateway.interrupt(id),
+      },
       openCapture: openMicrophoneCapture,
       now: () => performance.now(),
       microphoneAccess,
@@ -113,16 +139,26 @@ export function createApplication(adapters: ApplicationAdapters = {}): Applicati
     },
     cues,
     alerts,
-    authorizeStart: () => session.authorizeRecordingStart(),
+    authorizeStart: () => session.authorizeWrite() && session.authorizeRecordingStart(),
     usage,
     allowanceFeedback,
     onAccountSuspended: () =>
       session.requireLogin("Your Account is unavailable. Contact support for help."),
   });
   const projects = createProjects(
-    adapters.projectsGateway ?? createProjectsGateway(api, undefined, createApiRequester()),
+    {
+      listProjects: () => projectsGateway.listProjects(),
+      getProjectDetail: (id) => projectsGateway.getProjectDetail(id),
+      getAudioAsset: (id) => projectsGateway.getAudioAsset(id),
+      deleteProject: (id) => projectsGateway.deleteProject(id),
+      confirmEnded: reportTermsRejection((id, count) => projectsGateway.confirmEnded(id, count)),
+      audioDownloadUrl: (id) => projectsGateway.audioDownloadUrl(id),
+      resolvePlaybackUrl: (id, signal) => projectsGateway.resolvePlaybackUrl(id, signal),
+      probePlayback: (url, signal) => projectsGateway.probePlayback(url, signal),
+    },
     undefined,
     {
+      authorizeWrite: () => session.authorizeWrite(),
       refreshUsage: () => usage.refresh({ supersedePending: true }),
       signInUrl: () => {
         const state = session.state.value;
@@ -141,8 +177,12 @@ export function createApplication(adapters: ApplicationAdapters = {}): Applicati
 
   // Private state follows the Account: recording is retained, everything else is dropped.
   watch(
-    session.state,
-    (state) => {
+    () => {
+      const state = session.state.value;
+      return state.status === "signedIn" ? state.session.account.id : state.status;
+    },
+    () => {
+      const state = session.state.value;
       if (state.status === "loading") return;
       if (state.status === "signedIn") {
         api.markAuthenticationUsable();

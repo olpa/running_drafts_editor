@@ -1,5 +1,5 @@
 import { computed, inject, shallowRef, type InjectionKey, type Ref } from "vue";
-import { ApiError } from "../shared/http.ts";
+import { ApiError, isTermsAcceptanceRequired } from "../shared/http.ts";
 import {
   authenticationCallbackFromSearch,
   authenticationMessage,
@@ -104,8 +104,12 @@ export interface Session {
   requireLogin(message?: string): void;
   logout(successMessage?: string): Promise<void>;
   /** Start provider sign-in and return to the current page afterwards. */
-  login(providerKey: string): void;
+  login(providerKey: string, acceptedTerms?: boolean): void;
   loginUrl(providerKey: string): string;
+  readonly termsPrompt: Readonly<Ref<number>>;
+  authorizeWrite(): boolean;
+  termsRejectionHandler(): (error: unknown) => void;
+  acceptTerms(): Promise<boolean>;
   /** Allow a recording to start only with a long enough Application Session. */
   authorizeRecordingStart(): boolean;
 }
@@ -123,7 +127,9 @@ export function createSession(
   options: SessionOptions = {},
 ): Session {
   const current = shallowRef<SessionState>({ status: "loading" });
+  const termsPrompt = shallowRef(0);
   let requestId = 0;
+  let acceptanceRevision = 0;
   const noCallback: AuthenticationCallback = { error: null, referenceId: null };
   let pendingCallback = noCallback;
 
@@ -221,10 +227,52 @@ export function createSession(
     authenticationExpired: () => requireLogin("Your session expired. Sign in again to continue."),
     requireLogin,
     logout: (successMessage = "Signed out.") => endSession(successMessage, true),
-    login(providerKey) {
-      location.navigate(session.loginUrl(providerKey));
+    login(providerKey, acceptedTerms) {
+      location.navigate(gateway.loginUrl(providerKey, location.current().path, acceptedTerms));
     },
     loginUrl: (providerKey) => gateway.loginUrl(providerKey, location.current().path),
+    termsPrompt,
+    authorizeWrite() {
+      const state = current.value;
+      if (state.status !== "signedIn") return false;
+      if (state.session.termsAcceptance) return true;
+      termsPrompt.value++;
+      return false;
+    },
+    termsRejectionHandler() {
+      const id = requestId;
+      const revision = acceptanceRevision;
+      return (error) => {
+        const state = current.value;
+        if (
+          id !== requestId ||
+          revision !== acceptanceRevision ||
+          state.status !== "signedIn" ||
+          !isTermsAcceptanceRequired(error)
+        )
+          return;
+        if (state.session.termsAcceptance) {
+          current.value = { ...state, session: { ...state.session, termsAcceptance: null } };
+        }
+        termsPrompt.value++;
+      };
+    },
+    async acceptTerms() {
+      const id = requestId;
+      if (current.value.status !== "signedIn") return false;
+      try {
+        const termsAcceptance = await gateway.acceptTerms();
+        const state = current.value;
+        if (id !== requestId || state.status !== "signedIn") return false;
+        acceptanceRevision++;
+        current.value = { ...state, session: { ...state.session, termsAcceptance } };
+        return true;
+      } catch (error) {
+        if (id !== requestId) return false;
+        if (isAuthenticationRequired(error)) session.authenticationExpired();
+        throw error;
+      }
+    },
     authorizeRecordingStart() {
       const state = current.value;
       if (state.status !== "signedIn") return false;

@@ -23,6 +23,7 @@ function sessionData(): CurrentSession {
       locale: null,
     },
     sessionExpiresAt: "2026-10-21T15:30:00Z",
+    termsAcceptance: { termsDate: "2026-12-05", acceptedAt: "2026-12-05T12:00:00Z" },
   };
 }
 

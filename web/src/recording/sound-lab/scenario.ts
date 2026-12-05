@@ -117,6 +117,7 @@ export function createLabScenario(options: {
       locale: null,
     },
     sessionExpiresAt: "2099-01-01T00:00:00Z",
+    termsAcceptance: { termsDate: "2026-12-05", acceptedAt: "2026-12-05T12:00:00Z" },
   };
   const sessionGateway: SessionGateway = {
     async current() {
@@ -125,6 +126,9 @@ export function createLabScenario(options: {
     },
     async logout() {
       return unexpected("Session logout");
+    },
+    acceptTerms: async () => {
+      throw new Error("Unexpected Terms acceptance");
     },
     loginUrl() {
       return unexpected("Session login URL");

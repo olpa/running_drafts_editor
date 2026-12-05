@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TermsAcceptance from "./TermsAcceptance.vue";
 import SessionPanel from "./SessionPanel.vue";
 import UsageSummary from "../usage/UsageSummary.vue";
 </script>
@@ -7,6 +8,7 @@ import UsageSummary from "../usage/UsageSummary.vue";
   <section class="account-page" data-testid="account-page" aria-labelledby="account-title">
     <h1 id="account-title" tabindex="-1">Account</h1>
     <SessionPanel />
+    <TermsAcceptance />
     <UsageSummary />
   </section>
 </template>

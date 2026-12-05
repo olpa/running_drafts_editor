@@ -1,5 +1,5 @@
 import { backendBaseUrl } from "../shared/backend.ts";
-import { ApiError, readProblemDetails } from "../shared/http.ts";
+import { ApiError, jsonHeaders, readProblemDetails } from "../shared/http.ts";
 import { resolveProvider, type AuthProvider } from "./providers.ts";
 
 declare const accountIdBrand: unique symbol;
@@ -15,18 +15,25 @@ export interface AccountProfile {
   locale: string | null;
 }
 
+export interface TermsAcceptance {
+  termsDate: string;
+  acceptedAt: string;
+}
+
 export interface CurrentSession {
   account: { id: AccountId };
   provider: AuthProvider;
   profile: AccountProfile;
   sessionExpiresAt: string;
+  termsAcceptance: TermsAcceptance | null;
 }
 
 /** Backend operations the session module needs. */
 export interface SessionGateway {
   current(): Promise<CurrentSession>;
   logout(): Promise<void>;
-  loginUrl(providerKey: string, returnTo: string): string;
+  acceptTerms(): Promise<TermsAcceptance>;
+  loginUrl(providerKey: string, returnTo: string, acceptedTerms?: boolean): string;
 }
 
 export function createSessionGateway(
@@ -35,11 +42,12 @@ export function createSessionGateway(
 ): SessionGateway {
   const root = baseUrl.replace(/\/$/, "");
 
-  async function send(method: string, path: string): Promise<Response> {
+  async function send(method: string, path: string, init?: RequestInit): Promise<Response> {
     const response = await request(`${root}${path}`, {
+      ...init,
       method,
       credentials: "include",
-      headers: { Accept: "application/json" },
+      headers: { Accept: "application/json", ...init?.headers },
       signal: AbortSignal.timeout(60_000),
     });
     if (response.ok) return response;
@@ -53,8 +61,17 @@ export function createSessionGateway(
     async logout() {
       await send("POST", "/auth/logout");
     },
-    loginUrl: (providerKey, returnTo) =>
-      `${root}/auth/login/${encodeURIComponent(providerKey)}?return_to=${encodeURIComponent(safeReturnPath(returnTo))}`,
+    async acceptTerms() {
+      const response = await send("PUT", "/api/v1/me/terms-acceptance", {
+        headers: jsonHeaders(),
+        body: JSON.stringify({ acceptedTerms: true }),
+      });
+      return parseTermsAcceptance(await response.json());
+    },
+    loginUrl(providerKey, returnTo, acceptedTerms) {
+      const url = `${root}/auth/login/${encodeURIComponent(providerKey)}?return_to=${encodeURIComponent(safeReturnPath(returnTo))}`;
+      return acceptedTerms ? `${url}&acceptedTerms=true` : url;
+    },
   };
 }
 
@@ -102,7 +119,23 @@ export function parseCurrentSession(value: unknown): CurrentSession {
       locale: nullableString(profile.locale, "locale"),
     },
     sessionExpiresAt,
+    termsAcceptance:
+      root.termsAcceptance == null ? null : parseTermsAcceptance(root.termsAcceptance),
   };
+}
+
+function parseTermsAcceptance(value: unknown): TermsAcceptance {
+  const acceptance = record(value, "Terms acceptance");
+  const termsDate = requiredString(acceptance.termsDate, "Terms date");
+  const acceptedAt = requiredString(acceptance.acceptedAt, "Terms acceptance time");
+  if (!/^\d{4}-\d{2}-\d{2}$/u.test(termsDate) || !Number.isFinite(Date.parse(termsDate)))
+    throw new Error("Malformed Terms date");
+  if (
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|\+00:00)$/u.test(acceptedAt) ||
+    !Number.isFinite(Date.parse(acceptedAt))
+  )
+    throw new Error("Malformed Terms acceptance time");
+  return { termsDate, acceptedAt };
 }
 
 function parseAccountId(value: unknown): AccountId {
