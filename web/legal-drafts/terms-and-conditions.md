@@ -1,6 +1,6 @@
 # Running Drafts Terms of Service
 
-*Version dated December 4, 2026.*
+_Version dated December 5, 2026._
 
 Running Drafts gives you a place to speak while an idea is fresh and come back to it later. Record in your browser, keep the audio in a private Project, and play or download it when you need it.
 
@@ -36,6 +36,12 @@ You can delete a Project in Running Drafts. Download anything you want to keep f
 
 We may suspend access to deal with a security threat, abuse, a serious violation of these Terms, or a legal requirement. We’ll tell you why and how to contact us when we can safely and lawfully do so. Inactivity or an ordinary payment failure alone won’t suspend your account.
 
+## Liability
+
+We take care to keep Running Drafts reliable. Despite our efforts, bugs and interruptions can happen. We recommend downloading copies of important recordings promptly and regularly.
+
+To the extent permitted by law, our liability for ordinary negligence is capped at the subscription fee you paid for the period in which the loss occurred.
+
 ## Changes to these Terms
 
 We put the effective date at the top and email you before material changes take effect. You can see the version you accepted and review the latest version in your profile. When a change needs your agreement, we’ll ask you to accept it.
@@ -53,5 +59,6 @@ Oleg Parashchenko operates Running Drafts. You can find the address and contact 
 Remove this section before publication.
 
 - Set the effective date and verify the profile links, cancellation and account-deletion flows, and agent controls.
+- Have German consumer counsel review the liability clause before publication.
 - Confirm the paid checkout disclosures, evidence of agreement, contract confirmation, and statutory cancellation and withdrawal flows in [product #28](https://github.com/olpa/running_drafts_product/issues/28). The support refund window is a separate promise.
 - Verify where checkout can accept customers and whether any country-specific disclosures are needed. The launch intent is worldwide availability.
