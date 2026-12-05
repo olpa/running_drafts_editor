@@ -54,6 +54,7 @@ function session(accountId: AccountId, remainingMs: number): CurrentSession {
       locale: null,
     },
     sessionExpiresAt: new Date(Date.now() + remainingMs).toISOString(),
+    termsAcceptance: { termsDate: "2026-12-05", acceptedAt: "2026-12-05T12:00:00Z" },
   };
 }
 
@@ -123,6 +124,9 @@ function sessionBackend() {
       }
       if (backend.current === "failure") throw new ApiError("GET", "/api/v1/me", 503);
       return backend.current;
+    },
+    acceptTerms: async () => {
+      throw new Error("Unexpected Terms acceptance");
     },
     logout: () => backend.logouts[backend.logoutAttempts++] ?? Promise.resolve(),
     loginUrl: (key) => `https://api.example.test/auth/login/${key}`,
@@ -398,6 +402,169 @@ describe("application", () => {
     expect(root.querySelector("main h1")?.textContent).toBe("Speak now, organize later.");
     expect(testId(root, "projects-workspace")).toBeNull();
     expect(authentication.backend.currentAttempts).toBe(1);
+  });
+
+  it.each([false, true])(
+    "passes the optional signup choice (%s) only to Google sign-in",
+    async (checked) => {
+      const { backend, gateway } = sessionBackend();
+      backend.current = "signedOut";
+      const loginUrl = vi.spyOn(gateway, "loginUrl");
+      const acceptTerms = vi.spyOn(gateway, "acceptTerms");
+      const navigate = vi.fn();
+      const { root } = mountApplication({
+        sessionGateway: gateway,
+        location: {
+          current: () => ({ path: "/", search: "", href: "https://editor.test/" }),
+          navigate,
+          replace() {},
+        },
+      });
+      await flushPromises();
+
+      const checkbox = root.querySelector<HTMLInputElement>("input[type=checkbox]")!;
+      expect(checkbox.checked).toBe(false);
+      if (checked) checkbox.click();
+      button(root, "Sign in with Google")!.click();
+      expect(loginUrl).toHaveBeenCalledExactlyOnceWith("google", "/", checked);
+      expect(navigate).toHaveBeenCalledExactlyOnceWith(
+        "https://api.example.test/auth/login/google",
+      );
+      expect(acceptTerms).not.toHaveBeenCalled();
+    },
+  );
+
+  it("allows reads, routes recording to Account, and enables it after explicit acceptance", async () => {
+    window.history.replaceState(null, "", "/projects/one");
+    const { backend, gateway } = sessionBackend();
+    backend.current = { ...session(ACCOUNT_A, 8 * HOUR), termsAcceptance: null };
+    const accepted = { termsDate: "2026-12-05", acceptedAt: "2026-12-05T12:05:00Z" };
+    const request = deferred<typeof accepted>();
+    const acceptTerms = vi
+      .spyOn(gateway, "acceptTerms")
+      .mockRejectedValueOnce(new Error("Unavailable"))
+      .mockReturnValueOnce(request.promise);
+    const resolvePlaybackUrl = vi.fn(async () => "https://api.example.test/snapshot");
+    const downloadUrl = "https://api.example.test/download";
+    const { application, root, captures } = mountApplication({
+      sessionGateway: gateway,
+      projectsGateway: {
+        listProjects: async () => [],
+        getProjectDetail: async (id) => ({
+          id,
+          title: "Existing",
+          createdAt: "now",
+          updatedAt: "now",
+          serverTime: "now",
+          document: {
+            sections: [
+              {
+                id: "one",
+                position: 0,
+                audioAsset: {
+                  ...asset("audio", "completed"),
+                  frameCount: 1,
+                  observedDurationMs: 1000,
+                },
+              },
+            ],
+          },
+        }),
+        resolvePlaybackUrl,
+        probePlayback: async () => ({ status: 206, referenceId: null }),
+        audioDownloadUrl: () => downloadUrl,
+        getAudioAsset: async () => {
+          throw new Error("Unexpected read");
+        },
+        confirmEnded: async () => {
+          throw new Error("Unexpected confirmation");
+        },
+        deleteProject: async () => {
+          throw new Error("Unexpected delete");
+        },
+      },
+    });
+    await flushPromises();
+
+    expect(root.textContent).toContain("Read-only access.");
+    const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+    button(root, "Play")!.click();
+    await flushPromises();
+    expect(resolvePlaybackUrl).toHaveBeenCalledOnce();
+    expect(play).toHaveBeenCalledOnce();
+    play.mockRestore();
+    expect(testId(root, "audio-download")?.getAttribute("href")).toBe(downloadUrl);
+    await application.router.push("/projects");
+    await flushPromises();
+    testId(root, "new-recording")!.click();
+    await flushPromises();
+
+    expect(application.router.currentRoute.value.name).toBe("account");
+    expect(captures).toHaveLength(0);
+    expect(acceptTerms).not.toHaveBeenCalled();
+    const checkbox = root.querySelector<HTMLInputElement>("input[type=checkbox]")!;
+    checkbox.click();
+    await flushPromises();
+    button(root, "Accept Terms")!.click();
+    await flushPromises();
+    expect(root.querySelector("[role=alert]")?.textContent).toContain("Could not save");
+    expect(checkbox.checked).toBe(false);
+
+    checkbox.click();
+    await flushPromises();
+    button(root, "Accept Terms")!.click();
+    await flushPromises();
+    expect(root.textContent).toContain("Saving acceptance…");
+    expect(button(root, "Accept Terms")?.disabled).toBe(true);
+    request.resolve(accepted);
+    await flushPromises();
+
+    expect(application.router.currentRoute.value.name).toBe("account");
+    expect(root.textContent).toContain("Terms accepted.");
+    expect(root.querySelector(`time[datetime="${accepted.acceptedAt}"]`)).not.toBeNull();
+    expect(button(root, "Accept Terms")).toBeNull();
+    expect(captures).toHaveLength(0);
+    await application.router.push("/projects");
+    await flushPromises();
+    await openNewCapture(root);
+    expect(captures).toHaveLength(1);
+  });
+
+  it("routes a stale Terms rejection on deletion to Account", async () => {
+    window.history.replaceState(null, "", "/projects/one");
+    const reject = vi.fn(async () => {
+      throw new ApiError("DELETE", "/projects/one", 403, { code: "terms_acceptance_required" });
+    });
+    const { application, root } = mountApplication({}, reject);
+    await flushPromises();
+    button(root, "Delete Project")!.click();
+    await flushPromises();
+    button(root.querySelector<HTMLElement>("[role=dialog]")!, "Delete Project")!.click();
+    await flushPromises();
+
+    expect(reject).toHaveBeenCalledOnce();
+    expect(application.router.currentRoute.value.name).toBe("account");
+    expect(root.textContent).toContain("No acceptance recorded.");
+  });
+
+  it("routes a stale Terms rejection during recording startup to Account", async () => {
+    window.history.replaceState(null, "", "/projects");
+    const recordingGateway = new FakeRecordingGateway();
+    const createProject = vi
+      .spyOn(recordingGateway, "createProject")
+      .mockRejectedValue(
+        new ApiError("POST", "/projects", 403, { code: "terms_acceptance_required" }),
+      );
+    const { application, root, captures } = mountApplication({ recordingGateway });
+    await flushPromises();
+
+    testId(root, "new-recording")!.click();
+    await flushPromises();
+
+    expect(createProject).toHaveBeenCalledOnce();
+    expect(captures[0]?.disposed).toBe(true);
+    expect(testId(root, "capture-modal")).toBeNull();
+    expect(application.router.currentRoute.value.name).toBe("account");
   });
 
   it("reuses the current session when redirecting from the landing", async () => {

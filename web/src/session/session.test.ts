@@ -31,12 +31,16 @@ const fullSession: CurrentSession = {
     locale: "en",
   },
   sessionExpiresAt: "2026-10-21T00:00:00Z",
+  termsAcceptance: { termsDate: "2026-12-05", acceptedAt: "2026-12-05T12:00:00Z" },
 };
 
 function gateway(overrides: Partial<SessionGateway> = {}): SessionGateway {
   return {
     current: async () => fullSession,
     logout: async () => undefined,
+    acceptTerms: async () => {
+      throw new Error("Unexpected Terms acceptance");
+    },
     loginUrl: (key, returnTo) => `https://api.example.test/auth/login/${key}?return_to=${returnTo}`,
     ...overrides,
   };
@@ -96,6 +100,30 @@ describe("session gateway", () => {
     expect(session.provider).toEqual({ key: "google", displayName: "Google" });
     expect(requests.map((request) => request.url)).toEqual(["https://api.example.test/api/v1/me"]);
     expect(requests.every((request) => request.init.credentials === "include")).toBe(true);
+  });
+
+  it("reads acceptance and sends only the explicit boolean when accepting", async () => {
+    const termsAcceptance = fullSession.termsAcceptance!;
+    const client = createSessionGateway("https://api.example.test", async (input, init) => {
+      const url = new URL(String(input));
+      if (url.pathname === "/api/v1/me") {
+        return Response.json({ ...JSON.parse(response({})), termsAcceptance });
+      }
+      expect(url.pathname).toBe("/api/v1/me/terms-acceptance");
+      expect(init?.method).toBe("PUT");
+      expect(init?.credentials).toBe("include");
+      expect(JSON.parse(String(init?.body))).toEqual({ acceptedTerms: true });
+      return Response.json(termsAcceptance);
+    });
+
+    expect((await client.current()).termsAcceptance).toEqual(termsAcceptance);
+    expect(await client.acceptTerms()).toEqual(termsAcceptance);
+    expect(new URL(client.loginUrl("google", "/", true)).searchParams.get("acceptedTerms")).toBe(
+      "true",
+    );
+    expect(new URL(client.loginUrl("google", "/", false)).searchParams.has("acceptedTerms")).toBe(
+      false,
+    );
   });
 
   it("never asks the backend which providers exist", async () => {

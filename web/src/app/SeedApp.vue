@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
-import { RouterView, useRoute, useRouter } from "vue-router";
+import { RouterLink, RouterView, useRoute, useRouter } from "vue-router";
 import { useProjects } from "../projects/projects.ts";
 import { useLeaveGuard } from "../recording/leave-guard.ts";
 import AllowanceStatus from "../recording/AllowanceStatus.vue";
@@ -17,6 +17,15 @@ const router = useRouter();
 useLeaveGuard(recording);
 
 const signedIn = computed(() => session.state.value.status === "signedIn");
+const readOnly = computed(() => {
+  const state = session.state.value;
+  return state.status === "signedIn" && !state.session.termsAcceptance;
+});
+const accountLocation = computed(() => ({
+  name: "account",
+  query: route.query,
+  hash: route.hash,
+}));
 const projectNotFound = computed(
   () => route.name === "project-detail" && projects.detail.value.kind === "notFound",
 );
@@ -28,7 +37,7 @@ onBeforeUnmount(removeNavigationGuard);
 const targetProjectId = ref<string | undefined>();
 
 function openCapture(projectId?: string): void {
-  if (!recording.prepare(projectId)) return;
+  if (!session.authorizeWrite() || !recording.prepare(projectId)) return;
   targetProjectId.value = projectId;
   discarded.value = false;
   captureAnnouncement.value = "";
@@ -67,6 +76,28 @@ function discardPending(confirmation: string): void {
   if (recording.discardPending()) discarded.value = true;
 }
 
+let shownTermsPrompt = session.termsPrompt.value;
+watch(
+  [session.termsPrompt, recording.focused, signedIn],
+  ([prompt, focused, authenticated]) => {
+    if (!authenticated || !readOnly.value) {
+      shownTermsPrompt = prompt;
+      return;
+    }
+    if (prompt === shownTermsPrompt || focused) return;
+    shownTermsPrompt = prompt;
+    if (recording.hasRetainedWork.value) return;
+    if (modalOpen.value) {
+      if (!recording.release()) return;
+      modalOpen.value = false;
+      discarded.value = false;
+      targetProjectId.value = undefined;
+    }
+    if (route.name !== "account") void router.push(accountLocation.value);
+  },
+  { flush: "post" },
+);
+
 watch([signedIn, recording.hasRetainedWork], ([authenticated, retained]) => {
   if (!authenticated && !retained && modalOpen.value && !discarded.value) {
     modalOpen.value = false;
@@ -79,6 +110,10 @@ watch([signedIn, recording.hasRetainedWork], ([authenticated, retained]) => {
   <main v-if="signedIn">
     <p class="visually-hidden" data-testid="capture-announcement" role="status">
       {{ captureAnnouncement }}
+    </p>
+    <p v-if="readOnly && route.name !== 'account'" class="read-only-notice">
+      <strong>Read-only access.</strong> To edit Projects or record, accept the Terms of Service in
+      <RouterLink :to="accountLocation">Account</RouterLink>.
     </p>
     <AllowanceStatus v-if="route.name !== 'account' && !projectNotFound" />
     <div :data-testid="route.name === 'account' ? undefined : 'projects-workspace'">
@@ -96,3 +131,13 @@ watch([signedIn, recording.hasRetainedWork], ([authenticated, retained]) => {
     @discard="discardPending"
   />
 </template>
+
+<style scoped>
+.read-only-notice {
+  margin-bottom: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #edf2eb;
+}
+</style>

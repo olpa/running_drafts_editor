@@ -1,6 +1,5 @@
 <script setup lang="ts">
-declare const __RUNNING_DRAFTS_POLICY_LINKS__: ReadonlyArray<{ label: string; href: string }>;
-const policyLinks = __RUNNING_DRAFTS_POLICY_LINKS__;
+import { policyLinks } from "./policy-links.ts";
 </script>
 
 <template>

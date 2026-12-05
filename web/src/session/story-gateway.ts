@@ -36,6 +36,9 @@ export function createStorySessionGateway(
       activity("logout sent");
       activity("logout ok");
     },
+    acceptTerms: async () => {
+      throw new Error("Unexpected Terms acceptance");
+    },
     loginUrl(providerKey, returnTo) {
       activity(`login URL sent ${providerKey}`);
       const url = `/storybook/login/${encodeURIComponent(providerKey)}?return_to=${encodeURIComponent(returnTo)}`;
@@ -96,5 +99,6 @@ function sessionFromInput(input: StorySessionInput): CurrentSession {
       locale: null,
     },
     sessionExpiresAt: expiry.toISOString(),
+    termsAcceptance: { termsDate: "2026-12-05", acceptedAt: "2026-12-05T12:00:00Z" },
   };
 }

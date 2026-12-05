@@ -8,7 +8,8 @@ import {
   useRouter,
 } from "vue-router";
 import { modalFocus as vModalFocus } from "../recording/modal-focus.ts";
-import { ApiError } from "../shared/http.ts";
+import { useSession } from "../session/session.ts";
+import { ApiError, isTermsAcceptanceRequired } from "../shared/http.ts";
 import { useProjects } from "./projects.ts";
 import ProjectSectionCard from "./ProjectSectionCard.vue";
 
@@ -16,6 +17,7 @@ const props = defineProps<{ projectId: string }>();
 defineEmits<{ recordMore: [projectId: string] }>();
 
 const projects = useProjects();
+const session = useSession();
 const route = useRoute();
 const router = useRouter();
 const deletionOpen = ref(false);
@@ -28,6 +30,7 @@ const sessionExpired = computed(
 );
 
 function openDeletion(): void {
+  if (!projects.authorizeWrite()) return;
   deleteAction.value?.focus({ preventScroll: true });
   deleteError.value = null;
   deletionOpen.value = true;
@@ -46,13 +49,21 @@ onBeforeRouteUpdate(() => {
 
 async function confirmDeletion(): Promise<void> {
   if (deleting.value || deleteError.value === "unconfirmed") return;
+  if (!projects.authorizeWrite()) return;
   deleting.value = true;
   deleteError.value = null;
+  const reportTermsRejection = session.termsRejectionHandler();
   let deleted: boolean;
   try {
     deleted = await projects.deleteProject(props.projectId);
   } catch (error) {
-    deleteError.value = error instanceof ApiError ? error : "unconfirmed";
+    if (isTermsAcceptanceRequired(error)) {
+      deleting.value = false;
+      deletionOpen.value = false;
+      reportTermsRejection(error);
+    } else {
+      deleteError.value = error instanceof ApiError ? error : "unconfirmed";
+    }
     return;
   } finally {
     deleting.value = false;

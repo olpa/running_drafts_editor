@@ -65,8 +65,15 @@ export function coordinateRoutes(
 
   stops.push(
     watch(
-      [router.currentRoute, session.state],
-      ([route, state]) => {
+      [
+        router.currentRoute,
+        () => {
+          const state = session.state.value;
+          return state.status === "signedIn" ? state.session.account.id : state.status;
+        },
+      ],
+      ([route]) => {
+        const state = session.state.value;
         projectRead = undefined;
         if (route.name === "landing") {
           document.title = "Running Drafts";

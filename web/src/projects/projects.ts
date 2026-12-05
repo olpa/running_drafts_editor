@@ -21,6 +21,7 @@ export interface Projects {
   readonly detail: Readonly<Ref<ProjectLoad<ProjectDetail>>>;
   loadList(): Promise<void>;
   loadProject(projectId: string): Promise<void>;
+  authorizeWrite(): boolean;
   deleteProject(projectId: string): Promise<boolean>;
   clearDetail(): void;
   /** Forget all Account-owned data, for example when the Account signs out. */
@@ -46,6 +47,7 @@ export function createProjects(
   gateway: ProjectsGateway,
   scheduler: ProjectsScheduler = browserScheduler,
   options: {
+    authorizeWrite?: () => boolean;
     refreshUsage?: () => Promise<void>;
     signInUrl?: () => string | undefined;
     signInAgain?: () => void;
@@ -110,6 +112,7 @@ export function createProjects(
         detail.value.kind === "ready" && detail.value.value.id === projectId,
       );
     },
+    authorizeWrite: () => options.authorizeWrite?.() ?? true,
     async deleteProject(projectId) {
       const generation = accountGeneration;
       await gateway.deleteProject(projectId);

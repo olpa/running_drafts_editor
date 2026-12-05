@@ -22,6 +22,14 @@ export class ApiError extends Error {
   }
 }
 
+export function isTermsAcceptanceRequired(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    error.status === 403 &&
+    error.problem?.code === "terms_acceptance_required"
+  );
+}
+
 export interface ApiRequesterOptions {
   baseUrl?: string;
   request?: typeof fetch;

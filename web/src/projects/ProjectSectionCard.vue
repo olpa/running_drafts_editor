@@ -79,7 +79,8 @@ function activateDownload(event: globalThis.MouseEvent): void {
   closeActions(true);
 }
 
-function activate(event: globalThis.MouseEvent): Promise<void> {
+function activate(event: globalThis.MouseEvent): Promise<void> | void {
+  if (!retryRead.value && !recent.value && !projects.authorizeWrite()) return;
   return withSectionActionFocus(
     event,
     retryRead.value || recent.value ? resolution.refresh : resolution.confirm,
