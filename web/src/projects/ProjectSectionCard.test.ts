@@ -31,6 +31,9 @@ function setup(initial = asset, sharedProjects?: Projects) {
   }));
   const confirmEnded = vi.fn(async () => initial);
   const gateway = {
+    renameProject: async () => {
+      throw new Error("Unexpected Project rename");
+    },
     deleteProject: vi.fn(unused),
     listProjects: vi.fn(unused),
     getProjectDetail: vi.fn(unused),

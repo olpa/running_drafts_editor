@@ -142,6 +142,9 @@ function mountApplication(
   deleteProject: ProjectsGateway["deleteProject"] = async () => {
     throw new Error("Unexpected Project deletion");
   },
+  renameProject: ProjectsGateway["renameProject"] = async () => {
+    throw new Error("Unexpected Project rename");
+  },
 ) {
   const captures: FakeCapture[] = [];
   let frameTick: (() => void) | null = null;
@@ -152,6 +155,7 @@ function mountApplication(
     sessionGateway: gateway,
     recordingGateway,
     projectsGateway: {
+      renameProject,
       deleteProject,
       listProjects: async () => [],
       getProjectDetail: async (projectId) => ({
@@ -254,7 +258,8 @@ afterEach(() => {
 function button(root: HTMLElement, label: string): HTMLButtonElement | null {
   return (
     [...root.querySelectorAll("button")].find(
-      (candidate) => candidate.textContent?.trim() === label,
+      (candidate) =>
+        (candidate.getAttribute("aria-label") ?? candidate.textContent?.trim()) === label,
     ) ?? null
   );
 }
@@ -479,6 +484,9 @@ describe("application", () => {
         confirmEnded: async () => {
           throw new Error("Unexpected confirmation");
         },
+        renameProject: async () => {
+          throw new Error("Unexpected Project rename");
+        },
         deleteProject: async () => {
           throw new Error("Unexpected delete");
         },
@@ -651,6 +659,66 @@ describe("application", () => {
     );
   });
 
+  it.each([401, 404, 422, 503])("keeps the rename draft after HTTP %s", async (status) => {
+    window.history.replaceState(null, "", "/projects/project-a");
+    const renameProject = vi.fn(async () => {
+      throw new ApiError("PATCH", "/projects/project-a", status, { detail: "Problem details" });
+    });
+    const { root } = mountApplication({}, undefined, renameProject);
+    await flushPromises();
+    button(root, "Rename")!.click();
+    await flushPromises();
+    const field = root.querySelector<HTMLTextAreaElement>("#project-title-input")!;
+    expect(document.activeElement).toBe(field);
+    field.value = "  Draft title  ";
+    field.dispatchEvent(new Event("input"));
+    button(root, "Save")!.click();
+    await flushPromises();
+
+    expect(renameProject).toHaveBeenCalledExactlyOnceWith(
+      "project-a",
+      "  Draft title  ",
+      expect.any(AbortSignal),
+    );
+    expect(field.value).toBe("  Draft title  ");
+    expect(field.readOnly).toBe(false);
+    expect(window.location.pathname).toBe("/projects/project-a");
+    const blocked = status === 401 || status === 404;
+    expect(button(root, "Save")!.disabled).toBe(blocked);
+    expect(button(root, "Copy")).toBeNull();
+    const alert = root.querySelector("#project-title-error");
+    expect(alert?.getAttribute("role")).toBe("alert");
+    expect(alert?.previousElementSibling).toBe(field);
+    expect(alert?.nextElementSibling?.contains(button(root, "Save"))).toBe(true);
+    if (status === 401) expect(root.querySelector("a[href*='/auth/login/']")).not.toBeNull();
+    if (status === 404) expect(root.textContent).toContain("This Project is unavailable.");
+    if (status === 422) expect(root.textContent).toContain("Problem details");
+    if (status === 503) expect(root.textContent).toContain("Couldn’t confirm the new title.");
+  });
+
+  it("cancels a pending rename and ignores the result", async () => {
+    window.history.replaceState(null, "", "/projects/project-a");
+    const request = deferred<Awaited<ReturnType<ProjectsGateway["renameProject"]>>>();
+    const renameProject = vi.fn<ProjectsGateway["renameProject"]>(() => request.promise);
+    const { root } = mountApplication({}, undefined, renameProject);
+    await flushPromises();
+    button(root, "Rename")!.click();
+    await flushPromises();
+    button(root, "Save")!.click();
+    await flushPromises();
+    expect(root.querySelector<HTMLTextAreaElement>("#project-title-input")!.readOnly).toBe(true);
+    expect(button(root, "Save")!.disabled).toBe(true);
+    expect(testId(root, "project-rename-announcement")?.textContent?.trim()).toBe("Saving…");
+    button(root, "Cancel")!.click();
+    await flushPromises();
+    expect(renameProject.mock.calls[0]?.[2].aborted).toBe(true);
+    request.resolve({ id: "project-a", title: "Late title", createdAt: "now", updatedAt: "now" });
+    await flushPromises();
+    expect(document.title).toBe("Existing — Running Drafts");
+    expect(document.activeElement).toBe(button(root, "Rename"));
+    expect(testId(root, "project-rename-announcement")?.textContent?.trim()).toBe("");
+  });
+
   it("loads only the requested Project on a direct opaque Project route", async () => {
     window.history.replaceState(null, "", "/projects/Opaque-ID/");
     const reads: string[] = [];
@@ -662,6 +730,9 @@ describe("application", () => {
     };
     const { root } = mountApplication({
       projectsGateway: {
+        renameProject: async () => {
+          throw new Error("Unexpected Project rename");
+        },
         async deleteProject() {
           throw new Error("Unexpected Project deletion");
         },
@@ -736,6 +807,9 @@ describe("application", () => {
     window.history.replaceState(null, "", "/projects/not-a-uuid");
     const { root } = mountApplication({
       projectsGateway: {
+        renameProject: async () => {
+          throw new Error("Unexpected Project rename");
+        },
         deleteProject: async () => {
           throw new Error("Unexpected Project deletion");
         },
@@ -809,6 +883,9 @@ describe("application", () => {
     };
     const { root, holdMicrophonePermission } = mountApplication({
       projectsGateway: {
+        renameProject: async () => {
+          throw new Error("Unexpected Project rename");
+        },
         deleteProject: async () => {
           throw new Error("Unexpected Project deletion");
         },

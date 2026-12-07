@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, useTemplateRef, watchEffect } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch, watchEffect } from "vue";
 import {
   onBeforeRouteLeave,
   onBeforeRouteUpdate,
@@ -80,7 +80,112 @@ const projectsLocation = computed(() => ({
 }));
 
 const detail = projects.detail;
+const renameOpen = ref(false);
+const draftTitle = ref("");
+const savingTitle = ref(false);
+const titleError = ref("");
+const invalidTitle = ref(false);
+const renameBlocked = ref<"signIn" | "unavailable" | null>(null);
+const renameAnnouncement = ref("");
+const renameAction = useTemplateRef("renameAction");
+const titleField = useTemplateRef("titleField");
+let renameRequest: InstanceType<typeof globalThis.AbortController> | undefined;
+let hintTimeout: ReturnType<typeof globalThis.setTimeout> | undefined;
+
+function clearTitleError(): void {
+  globalThis.clearTimeout(hintTimeout);
+  titleError.value = "";
+  invalidTitle.value = false;
+}
+
+function resetRename(): void {
+  renameRequest = undefined;
+  renameOpen.value = false;
+  draftTitle.value = "";
+  savingTitle.value = false;
+  clearTitleError();
+  renameAnnouncement.value = "";
+}
+
+watch(
+  () => route.fullPath,
+  () => {
+    resetRename();
+    renameBlocked.value = null;
+  },
+  { flush: "sync" },
+);
+onBeforeUnmount(resetRename);
+
+async function openRename(): Promise<void> {
+  if (detail.value.kind !== "ready" || !projects.authorizeWrite()) return;
+  draftTitle.value = detail.value.value.title;
+  renameAnnouncement.value = "";
+  renameOpen.value = true;
+  await nextTick();
+  titleField.value?.focus();
+  titleField.value?.select();
+}
+
+async function closeRename(): Promise<void> {
+  resetRename();
+  await nextTick();
+  (renameAction.value ?? headingElement.value)?.focus({ preventScroll: true });
+}
+
+function cancelRename(): void {
+  renameRequest?.abort();
+  void closeRename();
+}
+
+async function saveTitle(): Promise<void> {
+  if (!renameOpen.value || savingTitle.value || renameBlocked.value || !projects.authorizeWrite())
+    return;
+  clearTitleError();
+  const request = new globalThis.AbortController();
+  renameRequest = request;
+  savingTitle.value = true;
+  renameAnnouncement.value = "Saving…";
+  try {
+    const saved = await projects.renameProject(
+      props.projectId,
+      draftTitle.value,
+      globalThis.AbortSignal.any([request.signal, globalThis.AbortSignal.timeout(60_000)]),
+    );
+    if (renameRequest !== request) return;
+    if (!saved) throw new Error("Project rename could not be confirmed");
+    const closing = closeRename();
+    renameAnnouncement.value = "Project renamed.";
+    await closing;
+  } catch (error) {
+    if (renameRequest !== request) return;
+    renameAnnouncement.value = "";
+    if (error instanceof ApiError && error.status === 401) {
+      renameBlocked.value = "signIn";
+    } else if (error instanceof ApiError && error.status === 404) {
+      renameBlocked.value = "unavailable";
+    } else if (error instanceof ApiError && [400, 422].includes(error.status)) {
+      invalidTitle.value = true;
+      titleError.value = "Enter a title with 1 to 200 characters and no control characters.";
+      if (error.problem?.detail) titleError.value += ` ${error.problem.detail}`;
+    } else {
+      titleError.value = "Couldn’t confirm the new title. Try again.";
+      hintTimeout = globalThis.setTimeout(clearTitleError, 6_000);
+    }
+    await nextTick();
+    if (renameRequest === request) titleField.value?.focus();
+  } finally {
+    if (renameRequest === request) {
+      renameRequest = undefined;
+      savingTitle.value = false;
+    }
+  }
+}
+
+const headingElement = useTemplateRef("headingElement");
 const heading = computed(() => {
+  if (renameBlocked.value === "signIn") return "Sign in to view this Project";
+  if (renameBlocked.value === "unavailable") return "Project not found";
   switch (detail.value.kind) {
     case "ready":
       return detail.value.value.title;
@@ -122,8 +227,61 @@ watchEffect(() => {
         <span aria-hidden="true">«</span>
         Back to all projects
       </RouterLink>
-      <h1 id="project-detail-title" tabindex="-1">{{ heading }}</h1>
-      <template v-if="detail.kind === 'loading'">
+      <div class="project-title" :class="{ 'visually-hidden': renameOpen }">
+        <h1 id="project-detail-title" ref="headingElement" tabindex="-1">{{ heading }}</h1>
+        <button
+          v-if="detail.kind === 'ready' && !renameBlocked && !renameOpen"
+          ref="renameAction"
+          class="rename-action"
+          type="button"
+          aria-label="Rename"
+          title="Rename Project"
+          @click="openRename"
+        >
+          <span class="pencil-icon" aria-hidden="true">✎</span>
+        </button>
+      </div>
+      <form v-if="renameOpen" class="rename-form" @submit.prevent="saveTitle">
+        <label for="project-title-input" class="visually-hidden">Project title</label>
+        <textarea
+          id="project-title-input"
+          ref="titleField"
+          v-model="draftTitle"
+          rows="1"
+          :readonly="savingTitle"
+          :aria-invalid="invalidTitle || undefined"
+          :aria-describedby="titleError || renameBlocked ? 'project-title-error' : undefined"
+          @input="clearTitleError"
+          @keydown.enter.exact.prevent="saveTitle"
+        />
+        <div
+          v-if="titleError || renameBlocked"
+          id="project-title-error"
+          class="rename-error"
+          role="alert"
+        >
+          <p v-if="renameBlocked === 'signIn'">Your session has expired.</p>
+          <p v-else-if="renameBlocked === 'unavailable'">This Project is unavailable.</p>
+          <p v-else>{{ titleError }}</p>
+          <a v-if="renameBlocked === 'signIn' && signInUrl" :href="signInUrl">Sign in</a>
+        </div>
+        <div class="rename-actions">
+          <button type="submit" class="primary" :disabled="savingTitle || !!renameBlocked">
+            Save
+          </button>
+          <button type="button" @click="cancelRename">Cancel</button>
+        </div>
+      </form>
+      <a v-else-if="renameBlocked === 'signIn' && signInUrl" :href="signInUrl">Sign in</a>
+      <p
+        :class="{ 'visually-hidden': !savingTitle }"
+        role="status"
+        data-testid="project-rename-announcement"
+      >
+        {{ renameAnnouncement }}
+      </p>
+      <template v-if="renameBlocked"></template>
+      <template v-else-if="detail.kind === 'loading'">
         <div class="route-skeleton" aria-hidden="true"><span></span><span></span></div>
         <p v-if="detail.slow" role="status">Loading Project…</p>
       </template>
@@ -238,15 +396,79 @@ watchEffect(() => {
 <style scoped>
 .project-detail-page {
   max-width: 48rem;
+  --project-title-size: clamp(1.5rem, 4vw, 2rem);
 }
 article[data-testid="project-detail"] {
   display: grid;
   gap: 1.25rem;
 }
+.project-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  min-width: 0;
+}
+h1,
+.rename-form textarea {
+  font-size: var(--project-title-size);
+  font-weight: 700;
+  line-height: 1.25;
+}
 h1 {
   margin: 0;
-  font-size: clamp(1.5rem, 4vw, 2rem);
+  align-self: center;
   overflow-wrap: anywhere;
+}
+.rename-form {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.rename-form textarea {
+  width: 100%;
+  min-height: 48px;
+  padding: 0.25rem 0.4rem;
+  field-sizing: content;
+  resize: vertical;
+  font-family: inherit;
+}
+.rename-form textarea[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+.rename-error {
+  padding: 0.65rem 0.8rem;
+  border-inline-start: 3px solid var(--danger);
+  border-radius: 4px;
+  background: #fff1f0;
+  color: #861c1c;
+}
+.rename-error p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.rename-error a {
+  display: inline-block;
+  margin-top: 0.35rem;
+}
+.rename-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.rename-action {
+  display: inline-grid;
+  flex: 0 0 48px;
+  place-items: center;
+  padding: 0;
+  color: var(--accent-dark);
+}
+.pencil-icon {
+  font-size: 1.5rem;
+  line-height: 1;
+}
+.rename-action,
+.rename-actions button {
+  min-height: 48px;
 }
 .back-link {
   display: inline-flex;
