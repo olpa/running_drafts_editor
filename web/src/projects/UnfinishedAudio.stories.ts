@@ -52,6 +52,7 @@ const Review = defineComponent({
       projectsKey,
       createProjects(
         {
+          renameProject: unused,
           deleteProject: unused,
           listProjects: unused,
           getProjectDetail: unused,

@@ -17,6 +17,9 @@ const listItem = { ...detail, observedDurationMs: 0 };
 
 function fakeGateway(overrides: Partial<ProjectsGateway> = {}): ProjectsGateway {
   return {
+    renameProject: async () => {
+      throw new Error("Unexpected Project rename");
+    },
     deleteProject: async () => {
       throw new Error("Unexpected Project deletion");
     },
@@ -42,6 +45,43 @@ function deferred<T>() {
 }
 
 describe("Projects module", () => {
+  it("applies the canonical title by ID while preserving detail and list data", async () => {
+    const renamed = { ...detail, title: "Canonical title", updatedAt: "later" };
+    const other = { ...listItem, id: "another-project" };
+    const projects = createProjects(
+      fakeGateway({
+        listProjects: async () => [other, listItem],
+        renameProject: async () => renamed,
+      }),
+    );
+    await Promise.all([projects.loadList(), projects.loadProject(projectId)]);
+    const signal = new AbortController().signal;
+    await expect(projects.renameProject(projectId, "  Canonical title  ", signal)).resolves.toBe(
+      true,
+    );
+    expect(projects.list.value).toEqual({
+      kind: "ready",
+      value: [other, { ...listItem, title: renamed.title, updatedAt: renamed.updatedAt }],
+    });
+    expect(projects.detail.value).toEqual({ kind: "ready", value: renamed });
+  });
+
+  it.each(["cancel", "account change"] as const)("ignores a response after %s", async (reason) => {
+    const response = deferred<ProjectDetail>();
+    const projects = createProjects(fakeGateway({ renameProject: () => response.promise }));
+    await projects.loadProject(projectId);
+    const request = new AbortController();
+    const saving = projects.renameProject(projectId, "New title", request.signal);
+    if (reason === "cancel") request.abort();
+    else {
+      projects.clear();
+      await projects.loadProject(projectId);
+    }
+    response.resolve({ ...detail, title: "New title" });
+    await expect(saving).resolves.toBe(false);
+    expect(projects.detail.value).toEqual({ kind: "ready", value: detail });
+  });
+
   it("loads collection and detail independently", async () => {
     const projects = createProjects(fakeGateway());
     await Promise.all([projects.loadList(), projects.loadProject(projectId)]);

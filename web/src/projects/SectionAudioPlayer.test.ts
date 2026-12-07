@@ -6,6 +6,9 @@ import SectionAudioPlayer from "./SectionAudioPlayer.vue";
 
 function gateway(resolvePlaybackUrl = vi.fn(async () => "/snapshot/1")): ProjectsGateway {
   return {
+    renameProject: async () => {
+      throw new Error("Unexpected Project rename");
+    },
     deleteProject: async () => {
       throw new Error("Unexpected Project deletion");
     },

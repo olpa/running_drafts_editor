@@ -23,6 +23,7 @@ export interface Projects {
   loadProject(projectId: string): Promise<void>;
   authorizeWrite(): boolean;
   deleteProject(projectId: string): Promise<boolean>;
+  renameProject(projectId: string, title: string, signal: AbortSignal): Promise<boolean>;
   clearDetail(): void;
   /** Forget all Account-owned data, for example when the Account signs out. */
   clear(): void;
@@ -113,6 +114,26 @@ export function createProjects(
       );
     },
     authorizeWrite: () => options.authorizeWrite?.() ?? true,
+    async renameProject(projectId, title, signal) {
+      const generation = accountGeneration;
+      const summary = await gateway.renameProject(projectId, title, signal);
+      if (signal.aborted || generation !== accountGeneration || summary.id !== projectId)
+        return false;
+
+      const update = { title: summary.title, updatedAt: summary.updatedAt };
+      if (detail.value.kind === "ready" && detail.value.value.id === projectId) {
+        detail.value = { kind: "ready", value: { ...detail.value.value, ...update } };
+      }
+      if (list.value.kind === "ready") {
+        list.value = {
+          kind: "ready",
+          value: list.value.value.map((item) =>
+            item.id === projectId ? { ...item, ...update } : item,
+          ),
+        };
+      }
+      return true;
+    },
     async deleteProject(projectId) {
       const generation = accountGeneration;
       await gateway.deleteProject(projectId);

@@ -30,6 +30,7 @@ export interface PlaybackProbeResult {
 export interface ProjectsGateway {
   listProjects(): Promise<ProjectListItem[]>;
   deleteProject(projectId: string): Promise<void>;
+  renameProject(projectId: string, title: string, signal: AbortSignal): Promise<ProjectSummary>;
   getProjectDetail(projectId: string): Promise<ProjectDetail>;
   getAudioAsset(audioAssetId: string): Promise<AudioAssetRead>;
   confirmEnded(audioAssetId: string, frameCount: number): Promise<AudioAssetSummary>;
@@ -68,6 +69,12 @@ export function createProjectsGateway(
       return result.projects;
     },
     deleteProject: (id) => detailApi.noContent("DELETE", `/projects/${encodeURIComponent(id)}`),
+    renameProject: (id, title, signal) =>
+      detailApi.json("PATCH", `/projects/${encodeURIComponent(id)}`, {
+        headers: jsonHeaders(),
+        body: JSON.stringify({ title }),
+        signal,
+      }),
     getProjectDetail: (projectId) => api.json("GET", `/projects/${encodeURIComponent(projectId)}`),
     getAudioAsset: (id) => detailApi.json("GET", `/audio-assets/${encodeURIComponent(id)}`),
     confirmEnded: (id, frameCount) =>

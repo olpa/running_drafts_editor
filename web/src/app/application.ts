@@ -151,6 +151,7 @@ export function createApplication(adapters: ApplicationAdapters = {}): Applicati
       getProjectDetail: (id) => projectsGateway.getProjectDetail(id),
       getAudioAsset: (id) => projectsGateway.getAudioAsset(id),
       deleteProject: (id) => projectsGateway.deleteProject(id),
+      renameProject: (id, title, signal) => projectsGateway.renameProject(id, title, signal),
       confirmEnded: reportTermsRejection((id, count) => projectsGateway.confirmEnded(id, count)),
       audioDownloadUrl: (id) => projectsGateway.audioDownloadUrl(id),
       resolvePlaybackUrl: (id, signal) => projectsGateway.resolvePlaybackUrl(id, signal),
