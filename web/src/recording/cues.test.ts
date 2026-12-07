@@ -132,7 +132,7 @@ describe("production sound feedback", () => {
     const player = new CuePlayer();
     player.setVolume(100);
     await player.prepare();
-    expect(context.gains[0]!.gain.value).toBeCloseTo(7.943, 3);
+    expect(context.gains[0]!.gain.value).toBeCloseTo(20.488, 3);
     expect(context.gains[0]!.connect.mock.calls[0]![0]).toBe(context.compressors[0]);
     expect(context.compressors[0]!.connect.mock.calls[0]![0]).toBe(context.destination);
     expect(context.compressors[0]).toMatchObject({
@@ -147,13 +147,13 @@ describe("production sound feedback", () => {
     const stop = player.loopProblem(() => {});
 
     expect(context.gains).toHaveLength(1);
-    expect(context.gains[0]!.gain.value).toBe(1);
+    expect(context.gains[0]!.gain.value).toBeCloseTo(2.291, 3);
     expect(
       context.sources.every((source) => source.connect.mock.calls[0]![0] === context.gains[0]),
     ).toBe(true);
 
     player.setVolume(100);
-    expect(context.gains[0]!.gain.value).toBeCloseTo(7.943, 3);
+    expect(context.gains[0]!.gain.value).toBeCloseTo(20.488, 3);
     player.setVolume(0);
     expect(context.gains[0]!.gain.value).toBe(0);
     expect(() => player.setVolume(101)).toThrow(/between 0 and 100/u);

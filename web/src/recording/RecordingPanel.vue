@@ -191,7 +191,7 @@ const secured = computed(() => section.value?.securedMs || 0);
           type="range"
           min="0"
           max="100"
-          step="10"
+          step="5"
           :value="recording.cueVolumePercent.value"
           data-testid="cue-volume"
           @input="recording.setCueVolume(Number(($event.target as HTMLInputElement).value))"

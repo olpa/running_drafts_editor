@@ -49,15 +49,18 @@ single cue's sample peak near `0.08`, leaving substantial digital headroom. The
 owner reported that the difference was not meaningful in the representative
 listening environment.
 
-The accepted calibration therefore uses perceptual speech anchors rather than
-claiming an absolute acoustic percentage:
+That led to an earlier calibration that mapped 100% to `+18 dB` (gain `7.94`)
+and added peak control for overlapping cues.
 
-- keep 0% as mute and 50% as the former output;
-- map 100% to about gain `8` (`+18 dB`) for loud-call headroom;
-- use deliberate peak control for expected overlaps at the upper settings.
+The current slider moves in five-point steps on a smooth exponential curve.
+The curve subtracts the exponential's value at 0% to start at zero gain and
+scales the result so the 50% default matches 70% on the previous curve
+(`+7.2 dB`, gain `2.29`). The exponential uses the growth rate corresponding to
+`1.8 dB` per five points. Extending the same curve to 100% gives gain `20.49`
+before the limiter.
 
-This is a product calibration, not compliance with a universal percentage
-standard.
+For slider percentage `p` from 0 to 100, the linear gain before the limiter is
+`G(p) = 10^(7.2/20) * (10^(0.018*p) - 1) / (10^0.9 - 1)`.
 
 ## Recording and microphone level
 

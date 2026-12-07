@@ -344,7 +344,7 @@ describe("RecordingPanel", () => {
     const wrapper = mountPanel(recording);
     const volume = wrapper.get<HTMLInputElement>("[data-testid=cue-volume]");
 
-    expect(volume.attributes()).toMatchObject({ min: "0", max: "100", step: "10" });
+    expect(volume.attributes()).toMatchObject({ min: "0", max: "100", step: "5" });
     expect(volume.element.value).toBe("50");
     expect(wrapper.get('label[for="cue-volume"]').text()).toBe("Cue sound volume");
     expect(wrapper.get("[data-testid=cue-volume-value]").text()).toBe("50%");
