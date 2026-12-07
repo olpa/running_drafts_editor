@@ -193,9 +193,9 @@ export interface Cues extends ProblemSound {
   dispose(): void;
 }
 
-/** Fifty percent is unity; the upper half reaches +18 dB for loud-call headroom. */
+/** Shift the exponential to start at zero and scale it so 50% matches the former 70%. */
 function volumeGain(percent: number): number {
-  if (percent === 0) return 0;
-  const decibels = percent <= 50 ? -30 + percent * 0.6 : (percent - 50) * 0.36;
-  return 10 ** (decibels / 20);
+  const midpointGain = 10 ** (7.2 / 20);
+  const growthRate = Math.LN10 * (1.8 / 5) / 20;
+  return midpointGain * (Math.expm1(growthRate * percent) / Math.expm1(growthRate * 50));
 }
