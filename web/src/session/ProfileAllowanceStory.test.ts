@@ -12,7 +12,7 @@ describe("Profile allowance stories", () => {
     expect(wrapper.text()).toContain("Plan");
     expect(wrapper.text()).toContain("Pro");
     expect(wrapper.text()).not.toContain("Upgrade");
-    expect(wrapper.find('[data-testid="allowance-status"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="storage-status"]').exists()).toBe(false);
     wrapper.unmount();
   });
 
@@ -20,12 +20,9 @@ describe("Profile allowance stories", () => {
     const wrapper = mount(ProfileAllowanceStory, { props: { state: "warning" } });
     await flushPromises();
 
-    expect(wrapper.get('[data-testid="allowance-status"]').text()).toContain(
-      "Audio allowance is nearly full.",
+    expect(wrapper.get('[data-testid="storage-status"]').text()).toContain(
+      "Storage soft limit reached.",
     );
-    expect(
-      wrapper.get("#usage-summary-title").element.nextElementSibling?.getAttribute("data-testid"),
-    ).toBe("allowance-status");
     expect(wrapper.text()).not.toContain("Stop warning sound");
     expect(wrapper.get('[data-testid="story-log"]').text()).not.toContain("unexpected cue");
     wrapper.unmount();

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { storageLevel, useUsage } from "../usage/usage.ts";
 import { computed } from "vue";
 import { RouterLink, useRoute } from "vue-router";
 import { describeProjectList } from "./project-list-presentation.ts";
@@ -12,6 +13,8 @@ const rows = computed(() => {
   const list = projects.list.value;
   return list.kind === "ready" ? describeProjectList(list.value) : [];
 });
+const usage = useUsage(true);
+const storageFull = computed(() => storageLevel(usage?.snapshot.value) === "full");
 </script>
 
 <template>
@@ -21,6 +24,7 @@ const rows = computed(() => {
       type="button"
       class="primary"
       data-testid="new-recording"
+      :disabled="storageFull"
       @click="$emit('newRecording')"
     >
       New recording
@@ -84,6 +88,7 @@ const rows = computed(() => {
       type="button"
       class="primary"
       data-testid="new-recording-after-list"
+      :disabled="storageFull"
       @click="$emit('newRecording')"
     >
       New recording

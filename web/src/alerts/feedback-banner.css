@@ -1,0 +1,14 @@
+.feedback-banner {
+  display: grid;
+  gap: 1rem;
+  padding: 1.25rem;
+  margin-bottom: 1rem;
+  border: 5px solid #991b1b;
+  background: #fee2e2;
+  color: #7f1d1d;
+}
+.feedback-banner-warning {
+  border-color: #a16207;
+  background: #fffbeb;
+  color: #713f12;
+}

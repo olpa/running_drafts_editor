@@ -1,21 +1,19 @@
 <script setup lang="ts">
-import { computed } from "vue";
-import AllowanceStatus from "../recording/AllowanceStatus.vue";
-import { useUsage } from "./usage.ts";
+import { computed, ref } from "vue";
+import { formatStorageBytes } from "./format-storage.ts";
+import { storageLevel, useUsage } from "./usage.ts";
 
 const usage = useUsage(true);
 const snapshot = computed(() => usage?.snapshot.value ?? null);
 
-function bytes(value: number): string {
-  const units = ["bytes", "KiB", "MiB", "GiB"];
-  let amount = value;
-  let unit = 0;
-  while (amount >= 1024 && unit < units.length - 1) {
-    amount /= 1024;
-    unit++;
+const rechecking = ref(false);
+async function recheck(): Promise<void> {
+  rechecking.value = true;
+  try {
+    await usage?.refresh({ supersedePending: true });
+  } finally {
+    rechecking.value = false;
   }
-  const digits = unit === 0 || amount >= 10 ? 0 : 1;
-  return `${amount.toFixed(digits)} ${units[unit]}`;
 }
 
 function duration(value: number): string {
@@ -38,7 +36,6 @@ function duration(value: number): string {
     aria-live="polite"
   >
     <h3 id="usage-summary-title">Usage</h3>
-    <AllowanceStatus />
     <p v-if="usage.status.value === 'loading' && !snapshot">Loading usage…</p>
     <p v-else-if="usage.problem.value && !snapshot" role="status">{{ usage.problem.value }}</p>
     <dl v-if="snapshot">
@@ -49,20 +46,40 @@ function duration(value: number): string {
       <div>
         <dt>Stored audio</dt>
         <dd>
-          {{ bytes(snapshot.audioStorage.usedBytes) }} used · warning at
-          {{ bytes(snapshot.audioStorage.warningAtBytes) }} · limit
-          {{ bytes(snapshot.audioStorage.limitBytes) }}
+          <p>
+            {{
+              formatStorageBytes(
+                Math.max(0, snapshot.audioStorage.limitBytes - snapshot.audioStorage.usedBytes),
+              )
+            }}
+            remaining
+          </p>
+          <progress
+            aria-label="Stored audio"
+            :value="Math.min(snapshot.audioStorage.usedBytes, snapshot.audioStorage.limitBytes)"
+            :max="Math.max(1, snapshot.audioStorage.limitBytes)"
+          />
+          <details>
+            <summary>Storage details</summary>
+            <p>{{ snapshot.audioStorage.usedBytes }} bytes used</p>
+            <p>Soft limit {{ snapshot.audioStorage.warningAtBytes }} bytes</p>
+            <p>Hard limit {{ snapshot.audioStorage.limitBytes }} bytes</p>
+          </details>
         </dd>
       </div>
       <div v-if="snapshot.audioStorage.grantedBytes > 0">
         <dt>Storage grants</dt>
-        <dd>{{ bytes(snapshot.audioStorage.grantedBytes) }}</dd>
+        <dd>{{ formatStorageBytes(snapshot.audioStorage.grantedBytes) }}</dd>
       </div>
       <div>
         <dt>Recording duration</dt>
         <dd>
-          Warning at {{ duration(snapshot.audioAssetDuration.warningAtMs) }} · limit
-          {{ duration(snapshot.audioAssetDuration.limitMs) }}
+          Up to {{ duration(snapshot.audioAssetDuration.limitMs) }} per recording.
+          <details>
+            <summary>Duration details</summary>
+            <p>Warning threshold {{ snapshot.audioAssetDuration.warningAtMs }} milliseconds</p>
+            <p>Hard limit {{ snapshot.audioAssetDuration.limitMs }} milliseconds</p>
+          </details>
         </dd>
       </div>
       <div v-if="snapshot.audioAssetDuration.grantedMs > 0">
@@ -73,6 +90,14 @@ function duration(value: number): string {
     <p v-if="snapshot && usage.problem.value" class="usage-refresh-problem" role="status">
       {{ usage.problem.value }} Showing the last available values.
     </p>
+    <button
+      v-if="storageLevel(snapshot) === 'available' || !snapshot"
+      type="button"
+      :disabled="rechecking || usage.status.value === 'loading'"
+      @click="recheck"
+    >
+      {{ rechecking ? "Rechecking storage…" : "Recheck storage" }}
+    </button>
   </section>
 </template>
 

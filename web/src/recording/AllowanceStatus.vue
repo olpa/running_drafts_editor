@@ -2,13 +2,18 @@
 import { computed } from "vue";
 import { useApplicationCapture } from "./application-capture.ts";
 
+const props = defineProps<{ durationOnly?: boolean }>();
 const recording = useApplicationCapture(true);
-const warning = computed(
-  () =>
-    recording?.allowanceWarnings.value ?? {
-      storageRemainingBytes: null,
-      durationRemainingMs: null,
-    },
+const warning = computed(() =>
+  props.durationOnly
+    ? {
+        storageRemainingBytes: null,
+        durationRemainingMs: recording?.allowanceWarnings.value.durationRemainingMs ?? null,
+      }
+    : (recording?.allowanceWarnings.value ?? {
+        storageRemainingBytes: null,
+        durationRemainingMs: null,
+      }),
 );
 
 const warningAnnouncement = computed(() => {
@@ -39,7 +44,9 @@ function time(value: number): string {
     class="allowance-status"
     data-testid="allowance-status"
   >
-    <strong>Audio allowance is nearly full.</strong>
+    <strong>{{
+      durationOnly ? "Recording duration limit is near." : "Audio allowance is nearly full."
+    }}</strong>
     <span v-if="warning.storageRemainingBytes !== null" data-testid="storage-warning">
       {{ bytes(warning.storageRemainingBytes) }} of stored-audio capacity remains.
     </span>

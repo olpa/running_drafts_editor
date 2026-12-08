@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import "./feedback-banner.css";
 import { computed } from "vue";
 import { useApplicationCapture } from "../recording/application-capture.ts";
 import { captureAlertId, useCaptureAlerts, type CaptureAlert } from "./capture-alerts.ts";
@@ -70,7 +71,7 @@ function message(alert: CaptureAlert): string {
       captureAlerts.alerts.value.length &&
       (delaySoundOnly ? delayOnly && canSilenceDelay : !delayOnly)
     "
-    class="capture-alerts"
+    class="feedback-banner capture-alerts"
     :class="{ quiet: delayOnly }"
     data-testid="capture-alerts"
   >
@@ -96,15 +97,6 @@ function message(alert: CaptureAlert): string {
 </template>
 
 <style scoped>
-.capture-alerts {
-  display: grid;
-  gap: 1rem;
-  padding: 1.25rem;
-  margin-bottom: 1rem;
-  border: 5px solid #991b1b;
-  background: #fee2e2;
-  color: #7f1d1d;
-}
 .capture-alerts.quiet {
   border: 0;
   padding: 0;

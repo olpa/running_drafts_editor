@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { formatDateTime } from "../shared/format.ts";
 import { useSession } from "./session.ts";
 
 const session = useSession();
@@ -17,13 +16,7 @@ const identity = computed(() => {
 
 <template>
   <section v-if="current" class="authentication" data-testid="authentication" aria-live="polite">
-    <p>{{ identity }} · {{ current.provider.displayName }}</p>
-    <p>
-      Session expires
-      <time :datetime="current.sessionExpiresAt">{{
-        formatDateTime(current.sessionExpiresAt)
-      }}</time>
-    </p>
+    <p>{{ identity }}</p>
     <button type="button" @click="session.logout()">Log out</button>
   </section>
 </template>

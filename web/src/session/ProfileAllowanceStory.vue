@@ -10,6 +10,7 @@ import type { RecordingGateway } from "../recording/gateway.ts";
 import { DEFAULT_CONFIG } from "../shared/config.ts";
 import { RadarLog } from "../shared/radar-log.ts";
 import RadarLogView from "../shared/RadarLogView.vue";
+import StorageStatus from "../usage/StorageStatus.vue";
 import type { UsageSnapshot } from "../usage/gateway.ts";
 import { createUsage, usageKey } from "../usage/usage.ts";
 import ProfileWidget from "./ProfileWidget.vue";
@@ -167,6 +168,7 @@ onBeforeUnmount(() => {
 
 <template>
   <main class="profile-allowance-story">
+    <StorageStatus />
     <ProfileWidget />
     <RadarLogView
       :lines="logView.lines"
