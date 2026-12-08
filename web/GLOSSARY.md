@@ -66,3 +66,8 @@ User-initiated delivery of retained unsecured audio after automatic attempts for
 that Section have stopped. Recovery preserves its Audio Asset identity, frame
 sequence, timing, and bytes, and remains independent of later recorder runs.
 _Avoid_: Resume recording, reopen asset.
+
+**Storage soft limit**:
+The effective Account storage threshold at which the editor asks for
+confirmation before each new Capture. The backend reports this threshold as
+`warningAtBytes`. Confirmation leaves the hard storage limit unchanged.

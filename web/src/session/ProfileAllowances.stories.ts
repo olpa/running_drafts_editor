@@ -42,13 +42,12 @@ export const FreeWithGrants: Story = {
   },
 };
 
-export const LoadedAtStorageWarning: Story = {
+export const LoadedAtStorageSoftLimit: Story = {
   args: { state: "warning" },
   parameters: {
     docs: {
       description: {
-        story:
-          "Inspect a page loaded at the reported storage warning threshold. It is visual and silent.",
+        story: "Inspect a page loaded at the reported storage soft limit. It is visual and silent.",
       },
     },
   },

@@ -337,32 +337,62 @@ describe("application", () => {
     expect(root.textContent).toMatch(/different Account/u);
   });
 
-  it("updates the session expiry on Account and drops it on expiry or failure", async () => {
+  it("shows session guidance when reauthentication is required", async () => {
     window.history.replaceState(null, "", "/account");
-    const { application, root, backend } = mountApplication();
+    const { application, root } = mountApplication();
     await flushPromises();
-    const expiryOf = () => root.querySelector("time")?.getAttribute("datetime");
-    const first = (backend.current as CurrentSession).sessionExpiresAt;
-    expect(expiryOf()).toBe(first);
 
-    backend.current = session(ACCOUNT_A, 10 * HOUR);
-    await application.session.bootstrap();
-    await flushPromises();
-    expect(expiryOf()).toBe((backend.current as CurrentSession).sessionExpiresAt);
-    expect(expiryOf()).not.toBe(first);
-
+    expect(root.textContent).not.toContain("Session expires");
     application.session.authenticationExpired();
     await flushPromises();
-    expect(expiryOf()).toBeUndefined();
+    expect(root.textContent).toContain("Your session expired. Sign in again to continue.");
+  });
 
-    await application.session.bootstrap();
+  it("gates new Capture on storage and preserves the state after a failed recheck", async () => {
+    const current = vi.fn(async (): Promise<UsageSnapshot> => ({
+      plan: "free",
+      audioStorage: { usedBytes: 85, grantedBytes: 0, warningAtBytes: 80, limitBytes: 100 },
+      audioAssetDuration: { grantedMs: 0, warningAtMs: 1000, limitMs: 2000 },
+    }));
+    const { root, captures } = mountApplication({ usageGateway: { current } });
     await flushPromises();
-    expect(expiryOf()).toBe((backend.current as CurrentSession).sessionExpiresAt);
+    const start = () => testId(root, "new-recording") as HTMLButtonElement;
+    expect(root.textContent).toContain("Storage soft limit reached.");
+    start().click();
+    await flushPromises();
+    expect(captures).toHaveLength(0);
+    button(root, "Cancel")!.click();
+    await flushPromises();
+    start().click();
+    await flushPromises();
+    expect(button(root, "Start anyway")).not.toBeNull();
+    button(root, "Cancel")!.click();
+    await flushPromises();
 
-    backend.current = "failure";
-    await application.session.bootstrap();
+    const usage = await current();
+    current.mockResolvedValueOnce({
+      ...usage,
+      audioStorage: { ...usage.audioStorage, usedBytes: 100 },
+    });
+    button(root, "Recheck storage")!.click();
     await flushPromises();
-    expect(expiryOf()).toBeUndefined();
+    expect(root.textContent).toContain("Storage full.");
+    expect(start().disabled).toBe(true);
+
+    current.mockRejectedValueOnce(new Error("Unavailable"));
+    button(root, "Recheck storage")!.click();
+    await flushPromises();
+    expect(root.textContent).toContain("Couldn’t recheck storage.");
+    expect(start().disabled).toBe(true);
+
+    button(root, "Recheck storage")!.click();
+    await flushPromises();
+    expect(start().disabled).toBe(false);
+    start().click();
+    await flushPromises();
+    button(root, "Start anyway")!.click();
+    await flushPromises();
+    expect(captures).toHaveLength(1);
   });
 
   it("preserves a signed-out Account URL and opens it when its session becomes available", async () => {
@@ -496,7 +526,7 @@ describe("application", () => {
 
     expect(root.textContent).toContain("Read-only access.");
     const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
-    button(root, "Play")!.click();
+    button(root, "Play audio for Section 1")!.click();
     await flushPromises();
     expect(resolvePlaybackUrl).toHaveBeenCalledOnce();
     expect(play).toHaveBeenCalledOnce();
@@ -505,6 +535,9 @@ describe("application", () => {
     await application.router.push("/projects");
     await flushPromises();
     testId(root, "new-recording")!.click();
+    await flushPromises();
+
+    button(root, "Go to Account")!.click();
     await flushPromises();
 
     expect(application.router.currentRoute.value.name).toBe("account");
@@ -1127,15 +1160,18 @@ describe("application", () => {
 
   it("returns focus to Record more while refreshing the same Project", async () => {
     window.history.replaceState(null, "", "/projects/same-project");
-    const { root } = mountApplication();
+    const { application, root } = mountApplication();
+    const refresh = vi.spyOn(application.usage, "refresh");
     await flushPromises();
     const record = testId(root, "record-more")!;
     record.focus();
     record.click();
     await flushPromises();
+    refresh.mockClear();
     testId(root, "start")!.click();
     await flushPromises();
 
+    expect(refresh).toHaveBeenCalledOnce();
     expect(testId(root, "capture-modal")).toBeNull();
     expect(document.activeElement).toBe(record);
     expect(testId(root, "record-more")).toBe(record);

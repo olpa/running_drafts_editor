@@ -33,8 +33,8 @@ describe("UsageSummary", () => {
     });
 
     expect(wrapper.text()).toContain("Pro");
-    expect(wrapper.text()).toContain("512 KiB used");
-    expect(wrapper.text()).toContain("1.0 GiB");
+    expect(wrapper.text()).toContain("524288 bytes used");
+    expect(wrapper.text()).toContain("1024 MiB remaining");
     expect(wrapper.text()).toContain("4 hours");
     expect(await axe(wrapper.element as HTMLElement)).toHaveNoViolations();
   });

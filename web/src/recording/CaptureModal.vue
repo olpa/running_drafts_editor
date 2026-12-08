@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import StorageStatus from "../usage/StorageStatus.vue";
 import { computed, ref, watch } from "vue";
 import CaptureAlerts from "../alerts/CaptureAlerts.vue";
 import AllowanceFeedback from "../alerts/AllowanceFeedback.vue";
@@ -103,7 +104,8 @@ watch(
           </template>
           <template #feedback>
             <CaptureAlerts compact />
-            <AllowanceStatus />
+            <StorageStatus capture />
+            <AllowanceStatus duration-only />
             <AllowanceFeedback />
           </template>
           <template #recovery-actions>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { storageLevel, useUsage } from "../usage/usage.ts";
 import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch, watchEffect } from "vue";
 import {
   onBeforeRouteLeave,
@@ -205,6 +206,8 @@ watchEffect(() => {
       ? `${heading.value} — Running Drafts`
       : "Running Drafts";
 });
+const usage = useUsage(true);
+const storageFull = computed(() => storageLevel(usage?.snapshot.value) === "full");
 </script>
 
 <template>
@@ -316,6 +319,7 @@ watchEffect(() => {
             type="button"
             class="primary"
             data-testid="record-more"
+            :disabled="storageFull"
             aria-describedby="record-more-help"
             @click="$emit('recordMore', detail.value.id)"
           >

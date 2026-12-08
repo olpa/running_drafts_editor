@@ -4,6 +4,14 @@ import type { UsageGateway, UsageSnapshot } from "./gateway.ts";
 
 export type UsageStatus = "idle" | "loading" | "ready" | "failure";
 
+export function storageLevel(snapshot: Readonly<UsageSnapshot> | null | undefined) {
+  const storage = snapshot?.audioStorage;
+  if (!storage) return "unknown";
+  if (storage.usedBytes >= storage.limitBytes) return "full";
+  if (storage.usedBytes >= storage.warningAtBytes) return "soft";
+  return "available";
+}
+
 export interface Usage {
   readonly snapshot: Readonly<Ref<Readonly<UsageSnapshot> | null>>;
   readonly status: Readonly<Ref<UsageStatus>>;
