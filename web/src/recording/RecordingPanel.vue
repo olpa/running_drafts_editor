@@ -2,7 +2,7 @@
 import { computed } from "vue";
 import { formatClock } from "../shared/format.ts";
 import SectionCard from "./SectionCard.vue";
-import { useApplicationCapture } from "./application-capture.ts";
+import { CUE_VOLUME_STEP, useApplicationCapture } from "./application-capture.ts";
 
 const recording = useApplicationCapture();
 
@@ -10,7 +10,7 @@ const snapshot = recording.snapshot;
 const idle = computed(() => !recording.hasRecorder.value);
 const busyStarting = computed(() => snapshot.value.starting);
 
-const props = defineProps<{ singleRun?: boolean }>();
+const props = defineProps<{ singleRun?: boolean; errorSectionId?: string | undefined }>();
 const section = computed(() => snapshot.value.sections.at(-1));
 const stopped = computed(
   () =>
@@ -23,7 +23,6 @@ const mode = computed(() => {
 });
 const label = computed(() => {
   if (busyStarting.value) return "Starting…";
-  if (props.singleRun && snapshot.value.startProblem) return "Retry";
   return snapshot.value.sections.length ? "Start new recording" : "Start";
 });
 const message = computed(() => {
@@ -33,6 +32,7 @@ const message = computed(() => {
   if (snapshot.value.startProblem) return "Recording could not start";
   const current = section.value;
   if (!current) return idle.value ? "Sign in to start recording." : "Ready to start recording.";
+  if (current.sectionId === props.errorSectionId) return "Microphone off";
   if (current.missingAudio)
     return current.deliveryNeedsAction
       ? "Recording stopped. Some audio could not be collected."
@@ -49,7 +49,12 @@ const message = computed(() => {
 });
 const disabled = computed(() => {
   if (idle.value) return true;
-  return busyStarting.value || !snapshot.value.canStart || !recording.ownsCurrentSession.value;
+  return (
+    busyStarting.value ||
+    !snapshot.value.canStart ||
+    recording.storageFull.value ||
+    !recording.ownsCurrentSession.value
+  );
 });
 const title = computed(() => snapshot.value.project?.title ?? "New Project");
 const microphoneLevel = computed(() => snapshot.value.microphoneLevel);
@@ -83,10 +88,7 @@ const secured = computed(() => section.value?.securedMs || 0);
           </button>
         </div>
         <button
-          v-if="
-            mode !== 'stop' &&
-            (!singleRun || !stopped || (snapshot.startProblem && !snapshot.hasPendingWork))
-          "
+          v-if="mode !== 'stop' && (!singleRun || (!stopped && !snapshot.startProblem))"
           type="button"
           data-testid="start"
           :data-mode="mode"
@@ -126,9 +128,9 @@ const secured = computed(() => section.value?.securedMs || 0);
       <span class="capture-message" data-testid="capture-message" role="status">{{ message }}</span>
     </div>
     <div class="secured-status">
-      <span v-if="secured" data-testid="secured-through"
-        >Audio secured through {{ formatClock(secured).padStart(5, "0") }}</span
-      >
+      <span v-if="secured && section?.sectionId !== errorSectionId" data-testid="secured-through">
+        Audio secured through {{ formatClock(secured).padStart(5, "0") }}
+      </span>
     </div>
     <span class="visually-hidden" role="status">{{
       delayed ? "Upload delayed. Retrying." : ""
@@ -150,6 +152,7 @@ const secured = computed(() => section.value?.securedMs || 0);
     </div>
     <slot name="feedback" />
     <p
+      v-if="!singleRun"
       class="start-problem"
       data-testid="start-problem"
       role="status"
@@ -168,6 +171,7 @@ const secured = computed(() => section.value?.securedMs || 0);
       {{ recording.ownershipWarning.value }}
     </p>
     <div
+      v-if="!singleRun"
       class="section-deliveries"
       data-testid="sections"
       role="group"
@@ -176,13 +180,11 @@ const secured = computed(() => section.value?.securedMs || 0);
       <SectionCard
         v-for="recordedSection in snapshot.sections"
         :key="recordedSection.sectionId"
-        :compact="singleRun"
         :section="recordedSection"
         @upload-pending="recording.uploadPendingAudio(recordedSection.sectionId)"
         @retry-close="recording.retryClose(recordedSection.sectionId)"
       />
     </div>
-    <slot name="recovery-actions" />
     <footer class="audio-feedback">
       <div class="cue-volume">
         <label for="cue-volume">Cue sound volume</label>
@@ -191,7 +193,7 @@ const secured = computed(() => section.value?.securedMs || 0);
           type="range"
           min="0"
           max="100"
-          step="5"
+          :step="CUE_VOLUME_STEP"
           :value="recording.cueVolumePercent.value"
           data-testid="cue-volume"
           @input="recording.setCueVolume(Number(($event.target as HTMLInputElement).value))"

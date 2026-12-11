@@ -46,6 +46,7 @@ export interface CaptureDeliveryView extends DeliveryView {
   readonly canPause: boolean;
   readonly microphoneHistory: readonly number[];
   readonly stoppedUnexpectedly: boolean;
+  readonly captureFinalizationProblem: string;
   readonly missingAudio: boolean;
   readonly canAcceptIncomplete: boolean;
   readonly finalizingCapture: boolean;
@@ -94,6 +95,7 @@ export function createCaptureAndDelivery(options: {
   const elapsedMs = shallowRef(0);
   const microphoneHistory = shallowRef<readonly number[]>([]);
   const stoppedUnexpectedly = shallowRef(false);
+  const captureFinalizationProblem = shallowRef("");
   const capturedBytes = shallowRef(0);
   const microphoneLevel = shallowRef<Readonly<MicrophoneLevelView> | null>(null);
   const overdueFrames = shallowRef<readonly OverdueFrame[]>([]);
@@ -335,10 +337,10 @@ export function createCaptureAndDelivery(options: {
     } catch (error) {
       if (disposed) return;
       stoppedUnexpectedly.value = true;
-      delivery.captureFailedToFinalize(
-        `Capture was interrupted while finalizing: ${errorMessage(error)}`,
-      );
-      options.log(`ERR Capture was interrupted while finalizing: ${errorMessage(error)}`);
+      const problem = `Capture was interrupted while finalizing: ${errorMessage(error) || "The microphone did not finish collecting audio."}`;
+      captureFinalizationProblem.value = problem;
+      delivery.captureFailedToFinalize(problem);
+      options.log(`ERR ${problem}`);
       emit({ type: "captureFinalizationFailed", reason, error });
     } finally {
       forceFinalization = null;
@@ -365,6 +367,7 @@ export function createCaptureAndDelivery(options: {
       ? Math.max(0, elapsedMs.value - (delivered?.lastFrameEndMs ?? 0))
       : 0;
     return {
+      stopReason: delivered?.stopReason ?? null,
       securedMs: delivered?.securedMs ?? 0,
       pendingFrames: (delivered?.pendingFrames ?? 0) + missing,
       pendingMs: (delivered?.pendingMs ?? 0) + unfinalizedMs,
@@ -375,6 +378,8 @@ export function createCaptureAndDelivery(options: {
       canRetryCompletion: delivered?.canRetryCompletion ?? false,
       problem: delivered?.problem ?? "",
       diagnosticDetails: delivered?.diagnosticDetails ?? [],
+      allowanceRejection: delivered?.allowanceRejection ?? null,
+      captureFinalizationProblem: captureFinalizationProblem.value,
       canUploadPending: delivered?.canUploadPending ?? false,
       deliveryNeedsAction: canAcceptIncomplete || (delivered?.deliveryNeedsAction ?? false),
       missingAudio,

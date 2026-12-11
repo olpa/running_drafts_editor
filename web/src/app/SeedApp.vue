@@ -131,6 +131,8 @@ watch(
   { flush: "post" },
 );
 
+// When a Session expires during Capture, retained audio keeps the dialog open.
+// In-dialog sign-in or a Session recheck is intentionally deferred.
 watch([signedIn, recording.hasRetainedWork], ([authenticated, retained]) => {
   if (!authenticated && !retained && modalOpen.value && !discarded.value) {
     modalOpen.value = false;

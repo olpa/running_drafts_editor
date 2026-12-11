@@ -24,6 +24,7 @@ function intervalText(warning: CaptureVisibilityWarning): string {
     <p role="alert">
       Capture may have been interrupted. Some speech may be missing {{ intervalText(warning) }}.
     </p>
+    <p v-if="recording.alarmUnavailable.value">Alarm sound is unavailable.</p>
     <button
       type="button"
       @click="recording.acknowledgeVisibilityWarning(warning.sectionId, warning.warningId)"

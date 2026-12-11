@@ -65,7 +65,7 @@ export const BackendDurationRejection: Story = {
     initial: "One healthy frame and one warning frame precede a backend duration rejection.",
     play: "Advances Capture until the following whole frame is rejected by the backend.",
     inspect:
-      "The Section keeps exact pending audio with safe Problem Details and the global stop alert.",
+      "In Experience view, check the saved timestamp and Details. Retry stays blocked by the duration limit, or you can discard the unsaved end.",
     interaction,
   },
 };

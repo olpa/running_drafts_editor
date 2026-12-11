@@ -68,7 +68,7 @@ const completionText = computed(() => {
       </li>
     </ul>
     <button v-if="section.canUploadPending" type="button" @click="emit('uploadPending')">
-      Upload pending audio
+      Retry saving
     </button>
     <button
       v-if="section.canRetryCompletion"

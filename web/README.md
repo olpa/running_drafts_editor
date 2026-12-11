@@ -230,7 +230,7 @@ the current frame: two requested unsecured frames plus the final partial frame. 
 as unsecured frames, just like stalled HTTP requests. If
 delivery stays blocked, capture stops at the current boundary. New automatic
 attempts for that Section stop, while existing attempts may finish. Per-Section
-**Upload pending audio** actions retry retained bytes without restarting capture.
+**Retry saving** actions retry retained bytes without restarting capture.
 A new recorder run can create and upload another Section concurrently. Leaving
 with captured or pending audio warns; reload recovery is not implemented.
 Any frame-upload HTTP `409`, unsafe oversize response, or privacy-preserving
@@ -250,17 +250,16 @@ with the page-lifetime Capture module and is not persisted across application
 reloads.
 
 - Capture starting plays the existing rising start cue. Failure before Capture
-  begins shows a local error and raises no Capture alert.
+  begins uses the Capture error box without sounding the alarm.
 - Each frame secured while its Section is actively capturing plays **Triangle
   cadence** immediately. Older stopped Sections and final partial frames
   do not play healthy heartbeats.
 - Each frame still unsecured at its deadline raises an identified Capture alert.
-  The Capture modal consolidates active overdue frames into **Saving audio is
-  delayed. Capture continues.** and prints the pending piece count and oldest
-  current delay beneath it. The initial warning is announced; routine detail
-  updates stay silent. Securing a frame clears its matching alert, even for a
-  final frame or an older stopped Section. Independent alert identities remain
-  internal and do not create duplicate Section delay lines.
+  The Capture modal consolidates active overdue frames into **Upload delayed.
+  Retrying.** The initial warning is announced, while routine detail updates
+  stay silent. Securing a frame clears its matching alert, even for a final
+  frame or an older stopped Section. Independent alert identities remain
+  internal.
 - User-requested stop is silent. **Four-note triangle cadence** plays after the
   backend confirms Audio Asset sealing only when that Section has no unresolved
   Capture integrity failure. Acknowledgement does not turn a problematic stop
@@ -268,15 +267,15 @@ reloads.
 - Capture finalization failure, Audio Asset sealing failure, and every Unrequested
   Capture stop also raise identified Capture alerts. Authentication, health,
   Project loading, and failure before Capture begins do not.
-- One global **Morse Stop** Problem sound loops continuously with no added gap
-  while any Capture alert remains. Raising more alerts does not stack or restart
-  it. Resolving one alert leaves it playing while another remains.
-- **Acknowledge** clears every current Capture alert and stops Problem without
-  performing delivery recovery or hiding unresolved workflow state. It stores no
-  ID history; a later failure can alert again. Views, sign-out, recovery,
-  completion, and a new Capture do not acknowledge alerts.
-- If Problem playback is blocked or fails, the global surface shows **Problem
-  sound is unavailable.** There is no sound-enable or playback-retry button.
+- Capture uses one alarm for warning and error boxes. The first active
+  condition starts it, and additional conditions leave the same sound playing.
+  A sound control in any box silences it without changing audio recovery.
+- Closing Capture stops the alarm and clears its warnings and alerts. Account
+  storage status remains available outside Capture.
+- If Problem playback is blocked or fails, Capture feedback remains visible.
+  The delay-only warning shows the upload state. See
+  [ADR 0003](docs/adr/0003-section-capture-delivery-owns-frame-cycles.md#capture-alarm)
+  for alarm availability behavior.
 
 One-shot cues from another Section can overlap with the Problem loop. Completion
 does not play when its own Section still needs attention. The loop uses one WebAudio

@@ -137,18 +137,14 @@ function stepsFor(scenario: LabScenario, name: ScenarioKind): { duration: number
       duration = interval + deadline + 1200;
       break;
     case "finalization":
-      action(shortCapture - 1, "arrange Capture finalization failure", scenario.failFinalization);
-      action(shortCapture, "user Stop", stop);
-      duration = shortCapture + 400;
+      action(interval + 499, "arrange Capture finalization failure", scenario.failFinalization);
+      action(interval + 500, "user Stop", stop);
+      duration = interval + 900;
       break;
     case "sealing":
       action(shortCapture - 1, "arrange Audio Asset sealing failure", scenario.failNextSeal);
       action(shortCapture, "user Stop", stop);
       duration = shortCapture + 800;
-      break;
-    case "repeated":
-      action(interval + 900, "start a second Section", start);
-      duration = 2 * interval + 1600;
       break;
     case "allowance-storage-warning":
     case "allowance-duration-warning":

@@ -299,21 +299,18 @@ describe("CaptureAndDelivery", () => {
     ]);
   });
 
-  it("gives a regular Capture error sound priority over the visibility warning", async () => {
+  it("keeps the visibility alarm request when a Capture error is raised", async () => {
     const run = harness();
     await run.start();
     run.microphones[0]!.setInput(true);
     run.alerts.raise({ kind: "unrequested-capture-stop", sectionId: "other-section" });
-    expect(run.sounds).toEqual([
-      "capture-started",
-      "quiet warning",
-      "quiet warning stopped",
-      "problem",
-    ]);
-    run.feedback.acknowledgeVisibilityWarning("section-1", 1);
-    expect(run.alerts.alerts.value).toHaveLength(1);
+    expect(run.sounds).toEqual(["capture-started", "quiet warning", "problem"]);
+
     run.alerts.acknowledgeAll();
-    expect(run.sounds.at(-1)).toBe("problem");
+    expect(run.feedback.visibilityWarnings.value).toHaveLength(1);
+    expect(run.sounds).not.toContain("quiet warning stopped");
+    run.feedback.acknowledgeVisibilityWarning("section-1", 1);
+    expect(run.sounds.at(-1)).toBe("quiet warning stopped");
   });
   it("stops frame ticks while paused and restarts them on the same run", async () => {
     const { scheduler, microphones, create, requests, sounds } = harness();

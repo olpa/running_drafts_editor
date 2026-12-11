@@ -26,7 +26,8 @@ module with a stub through the same injection key.
 ownership into Application -> Project(s) -> Section(s) -> `CaptureAndDelivery`.
 `ApplicationCapture` handles Account access and the Project reference; only the
 Section's `CaptureAndDelivery` coordinates Capture and delivery. The composition
-root owns the shared `MicrophoneAccess` and application-lifetime `CaptureAlerts`.
+root owns the shared `MicrophoneAccess` and Capture alarm state. The Capture
+modal clears the alarm state when it closes.
 Application disposal releases these resources; removing a workspace view does not.
 By contrast, [ADR 0005](0005-use-native-audio-for-playback-snapshots.md) keeps
 each playback module local to its mounted Section because it owns no retained

@@ -12,7 +12,7 @@ import { browserScheduler, type Scheduler } from "./frame-timing.ts";
 import type { CreatedSection, RecordingGateway } from "./gateway.ts";
 import { createMicrophoneAccess, type MicrophoneAccess } from "./microphone-access.ts";
 import type { SectionEvent } from "./section-events.ts";
-import type { CompletionStatus } from "./section-delivery.ts";
+import type { CompletionStatus, StopReason } from "./section-delivery.ts";
 
 export interface ProjectRecordingContext {
   accountId: string;
@@ -42,6 +42,7 @@ export interface SectionSnapshot {
   readonly paused: boolean;
   readonly deliveryNeedsAction: boolean;
   readonly stoppedUnexpectedly: boolean;
+  readonly stopReason: StopReason | null;
   readonly missingAudio: boolean;
   readonly canAcceptIncomplete: boolean;
   readonly finalizingCapture: boolean;
@@ -56,6 +57,8 @@ export interface SectionSnapshot {
   readonly canRetryCompletion: boolean;
   readonly problem: string;
   readonly diagnosticDetails: readonly string[];
+  readonly allowanceRejection: "storage" | "duration" | null;
+  readonly captureFinalizationProblem: string;
   readonly canUploadPending: boolean;
   readonly closeProblem: string;
   readonly canRetryClose: boolean;

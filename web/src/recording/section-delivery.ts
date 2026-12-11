@@ -43,6 +43,7 @@ type CloseLifecycle =
   | { kind: "closed"; command: CloseCommand; result: AudioAssetSummary };
 
 export interface DeliveryView {
+  readonly stopReason: StopReason | null;
   readonly securedMs: number;
   readonly pendingFrames: number;
   readonly pendingMs: number;
@@ -54,6 +55,7 @@ export interface DeliveryView {
   readonly completionProblem: string;
   readonly canRetryCompletion: boolean;
   readonly problem: string;
+  readonly allowanceRejection: "storage" | "duration" | null;
   readonly diagnosticDetails: readonly string[];
   readonly canUploadPending: boolean;
   readonly deliveryNeedsAction: boolean;
@@ -119,6 +121,7 @@ export function createSectionDelivery(options: SectionDeliveryOptions): SectionD
     reason: null as StopReason | null,
     problem: "",
     diagnosticDetails: [] as readonly string[],
+    allowanceRejection: null as DeliveryView["allowanceRejection"],
     preserveProblemAfterSeal: false,
     securedMs: 0,
     lastFrameEndMs: 0,
@@ -185,12 +188,16 @@ export function createSectionDelivery(options: SectionDeliveryOptions): SectionD
   function handleFrameFailure(error: unknown): void {
     if (!(error instanceof ApiError) || sealedElsewhere(error)) return;
     const code = error.problem?.code;
+    state.allowanceRejection = null;
     if (code === "audio_storage_limit_exceeded" || code === "audio_asset_duration_limit_exceeded") {
       frames.freeze();
       state.recovery = "waiting";
       const dimension = code === "audio_storage_limit_exceeded" ? "storage" : "duration";
+      state.allowanceRejection = dimension;
       const presentation = problemPresentation(
-        `Capture stopped because the ${dimension} allowance rejected this audio. The exact pending audio remains on this page.`,
+        dimension === "storage"
+          ? "Storage is full. Free up space, then retry uploading the unsaved audio."
+          : "Capture stopped because the duration allowance rejected this audio. The exact pending audio remains on this page.",
         error.problem,
       );
       state.problem = presentation.message;
@@ -355,6 +362,7 @@ export function createSectionDelivery(options: SectionDeliveryOptions): SectionD
     const closeProblem =
       closing.kind === "failed" && closing.command.kind === "interrupt" ? closing.problem : "";
     return {
+      stopReason: state.reason,
       securedMs: state.securedMs,
       pendingFrames: state.pendingFrames,
       pendingMs: state.pendingMs,
@@ -364,6 +372,7 @@ export function createSectionDelivery(options: SectionDeliveryOptions): SectionD
       completionProblem: completion === "failed" ? completionProblem() : "",
       canRetryCompletion: closing.kind === "failed" && closing.command.kind === "complete",
       problem: state.problem,
+      allowanceRejection: state.recovery === "waiting" ? state.allowanceRejection : null,
       diagnosticDetails:
         closing.kind === "failed" ? closing.diagnosticDetails : state.diagnosticDetails,
       deliveryNeedsAction: state.phase === "ended" && (state.suspended || !state.delivering),
@@ -442,6 +451,7 @@ export function createSectionDelivery(options: SectionDeliveryOptions): SectionD
     requestUpload() {
       if (state.phase !== "ended" || !frames.pendingCount || blocked()) return;
       if (interrupted()) state.recovery = "requested";
+      state.allowanceRejection = null;
       if (!state.preserveProblemAfterSeal) {
         state.problem = "";
         state.diagnosticDetails = [];

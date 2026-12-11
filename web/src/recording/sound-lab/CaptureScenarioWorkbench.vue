@@ -37,6 +37,7 @@ const runtime = shallowRef<Runtime | null>(null);
 const error = shallowRef("");
 const revision = shallowRef(0);
 const modalOpen = shallowRef(false);
+const discarded = shallowRef(false);
 const capturedProjectTitle = shallowRef("");
 const log = new RadarLog(
   DEFAULT_CONFIG.logColumns,
@@ -71,6 +72,7 @@ function rebuild(): Runtime {
   revision.value++;
   error.value = "";
   modalOpen.value = false;
+  discarded.value = false;
   capturedProjectTitle.value = "";
   const cues = new CuePlayer(
     (role, phase) => write(`cue ${role} ${phase}`),
@@ -126,11 +128,12 @@ function closeExperience(): void {
   modalOpen.value = false;
 }
 
-function discardExperience(): void {
+function discardExperience(confirmation: string): void {
   const current = runtime.value;
   if (!current) return;
-  current.scenario.app.discardAll();
-  modalOpen.value = false;
+  if (globalThis.confirm(confirmation) && current.scenario.app.discardPending()) {
+    discarded.value = true;
+  }
 }
 
 watchEffect(() => {
@@ -230,6 +233,7 @@ onBeforeUnmount(() => runtime.value?.dispose());
         :scenario="runtime.scenario"
         presentation="experience"
         :modal-open="modalOpen"
+        :discarded="discarded"
         @close="closeExperience"
         @discard="discardExperience"
       />

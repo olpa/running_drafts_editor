@@ -4,10 +4,16 @@ import { computed } from "vue";
 import { useApplicationCapture } from "../recording/application-capture.ts";
 import { captureAlertId, useCaptureAlerts, type CaptureAlert } from "./capture-alerts.ts";
 
-const props = defineProps<{ compact?: boolean; delaySoundOnly?: boolean }>();
+const props = defineProps<{
+  compact?: boolean;
+  delaySoundOnly?: boolean;
+}>();
 const captureAlerts = useCaptureAlerts();
 const recording = useApplicationCapture();
-
+function handleAlertAction(): void {
+  recording.silenceAlarm();
+  if (!delayOnly.value) captureAlerts.acknowledgeAll();
+}
 const overdueAlerts = computed(() =>
   captureAlerts.alerts.value.filter(
     (alert): alert is Extract<CaptureAlert, { kind: "transport-frame-overdue" }> =>
@@ -18,8 +24,11 @@ const otherAlerts = computed(() =>
   captureAlerts.alerts.value.filter((alert) => alert.kind !== "transport-frame-overdue"),
 );
 const delayOnly = computed(() => props.compact && !otherAlerts.value.length);
+// The upload-delay message stays visible in RecordingPanel if the alarm cannot
+// play. A separate playback-unavailable notice for this delay-only case is
+// intentionally deferred.
 const canSilenceDelay = computed(
-  () => !captureAlerts.soundUnavailable.value && recording.cueVolumePercent.value > 0,
+  () => recording.alarmActive.value && recording.cueVolumePercent.value > 0,
 );
 const delayDetails = computed(() => {
   const overdue = overdueAlerts.value;
@@ -85,12 +94,12 @@ function message(alert: CaptureAlert): string {
           {{ message(alert) }}
         </li>
       </ul>
-      <span v-if="captureAlerts.soundUnavailable.value">Problem sound is unavailable.</span>
+      <span v-if="recording.alarmUnavailable.value">Alarm sound is unavailable.</span>
     </div>
     <p v-if="!compact && delayDetails" data-testid="delay-details" aria-live="off">
       {{ delayDetails }}
     </p>
-    <button type="button" @click="captureAlerts.acknowledgeAll()">
+    <button type="button" @click="handleAlertAction">
       {{ delayOnly ? "Stop alert sound" : "Acknowledge" }}
     </button>
   </div>

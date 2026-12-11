@@ -1,4 +1,4 @@
-import { inject, readonly, shallowRef, type InjectionKey, type Ref } from "vue";
+import { computed, inject, readonly, shallowRef, type InjectionKey, type Ref } from "vue";
 
 export type CaptureAlert =
   | {
@@ -31,22 +31,28 @@ export function captureAlertId(alert: CaptureAlertIdentity): CaptureAlertId {
   ]) as CaptureAlertId;
 }
 
+export type AlarmAvailability = (available: boolean) => void;
+
 export interface ProblemSound {
-  loopProblem(onUnavailable: () => void): () => void;
+  loopProblem(onAvailabilityChange: AlarmAvailability): () => void;
 }
 
 export interface CaptureAlerts {
   readonly alerts: Readonly<Ref<readonly CaptureAlert[]>>;
   readonly soundUnavailable: Readonly<Ref<boolean>>;
+  readonly soundMuted: Readonly<Ref<boolean>>;
+  readonly soundActive: Readonly<Ref<boolean>>;
   raise(alert: CaptureAlert): void;
   resolve(id: CaptureAlertId): void;
   acknowledgeAll(): void;
+  muteSound(): void;
   dispose(): void;
 }
 
 export function createCaptureAlerts(sound: ProblemSound): CaptureAlerts {
   const alerts = shallowRef<readonly CaptureAlert[]>([]);
   const soundUnavailable = shallowRef(false);
+  const soundMuted = shallowRef(false);
   let stopSound: (() => void) | null = null;
   let generation = 0;
   let disposed = false;
@@ -64,11 +70,12 @@ export function createCaptureAlerts(sound: ProblemSound): CaptureAlerts {
 
   function start(): void {
     const current = ++generation;
+    soundMuted.value = false;
     soundUnavailable.value = false;
     try {
-      stopSound = sound.loopProblem(() => {
+      stopSound = sound.loopProblem((available) => {
         if (!disposed && alerts.value.length > 0 && current === generation) {
-          soundUnavailable.value = true;
+          soundUnavailable.value = !available;
         }
       });
     } catch {
@@ -79,17 +86,22 @@ export function createCaptureAlerts(sound: ProblemSound): CaptureAlerts {
   function clear(): void {
     alerts.value = [];
     soundUnavailable.value = false;
+    soundMuted.value = false;
     stop();
   }
 
   return {
     alerts: readonly(alerts),
     soundUnavailable: readonly(soundUnavailable),
+    soundMuted: readonly(soundMuted),
+    soundActive: computed(
+      () => alerts.value.length > 0 && !soundUnavailable.value && !soundMuted.value,
+    ),
     raise(alert) {
       if (disposed) return;
       const id = captureAlertId(alert);
       if (alerts.value.some((active) => captureAlertId(active) === id)) return;
-      const startSound = alerts.value.length === 0;
+      const startSound = alerts.value.length === 0 || soundMuted.value;
       alerts.value = [...alerts.value, alert];
       if (startSound) start();
     },
@@ -100,10 +112,16 @@ export function createCaptureAlerts(sound: ProblemSound): CaptureAlerts {
       alerts.value = remaining;
       if (remaining.length === 0) {
         soundUnavailable.value = false;
+        soundMuted.value = false;
         stop();
       }
     },
     acknowledgeAll: clear,
+    muteSound() {
+      if (disposed || !stopSound || soundMuted.value) return;
+      soundMuted.value = true;
+      stop();
+    },
     dispose() {
       disposed = true;
       stop();

@@ -1,14 +1,22 @@
 <script setup lang="ts">
 import { useAllowanceFeedback } from "./allowance-feedback.ts";
+import { useApplicationCapture } from "../recording/application-capture.ts";
 
 const feedback = useAllowanceFeedback();
+const recording = useApplicationCapture();
 </script>
 
 <template>
   <div v-if="feedback.active.value" class="allowance-feedback" role="status">
-    <span>Allowance warning sound is playing.</span>
-    <span v-if="feedback.soundUnavailable.value"> Warning sound is unavailable.</span>
-    <button type="button" @click="feedback.silence()">Stop warning sound</button>
+    <span>Capture allowance warning.</span>
+    <span v-if="recording.alarmUnavailable.value">Alarm sound is unavailable.</span>
+    <button
+      v-if="recording.alarmActive.value && recording.cueVolumePercent.value > 0"
+      type="button"
+      @click="recording.silenceAlarm()"
+    >
+      Stop warning sound
+    </button>
   </div>
 </template>
 

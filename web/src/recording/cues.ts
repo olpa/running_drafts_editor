@@ -1,4 +1,4 @@
-import type { ProblemSound } from "../alerts/capture-alerts.ts";
+import type { AlarmAvailability, ProblemSound } from "../alerts/capture-alerts.ts";
 import {
   normalizeSound,
   productionSounds,
@@ -8,14 +8,15 @@ import {
 } from "./sound-definitions.ts";
 
 export type Cue = Exclude<SoundRole, "problem">;
-export type FeedbackRole = SoundRole | "allowance-warning";
-type PlayedRole = FeedbackRole | "visibility-warning";
+export type FeedbackRole = SoundRole;
 export type SoundAssignments = Readonly<Record<FeedbackRole, SoundDefinition>>;
 
-export const productionSoundAssignments: SoundAssignments = {
-  ...productionSounds,
-  "allowance-warning": productionSounds.problem,
-};
+export const productionSoundAssignments: SoundAssignments = productionSounds;
+
+interface AlarmLoop {
+  readonly listeners: Set<AlarmAvailability>;
+  stop(): void;
+}
 
 /** WebAudio feedback; `onEvent` records semantic roles rather than sound samples. */
 export class CuePlayer implements Cues {
@@ -24,13 +25,14 @@ export class CuePlayer implements Cues {
   private limiter: DynamicsCompressorNode | null = null;
   private readonly sources = new Set<AudioBufferSourceNode>();
   private readonly heartbeats = new Set<() => void>();
+  private alarm: AlarmLoop | null = null;
   private count = 0;
   private volumePercent = 50;
   private readonly decoded = new Map<string, AudioBuffer>();
 
   constructor(
     private readonly onEvent: (
-      role: PlayedRole,
+      role: FeedbackRole,
       phase: "started" | "stopped",
       count: number,
     ) => void = () => undefined,
@@ -83,46 +85,59 @@ export class CuePlayer implements Cues {
     for (const stop of this.heartbeats) stop();
   }
 
-  /** A WebAudio loop keeps playing without JavaScript timers or visibility checks. */
-  loopProblem(onUnavailable: () => void): () => void {
-    return this.loop("problem", onUnavailable);
+  /** Each active condition shares this loop until all requests have ended. */
+  loopProblem(onAvailabilityChange: AlarmAvailability): () => void {
+    return this.requestAlarm(onAvailabilityChange);
   }
 
-  /** The allowance role deliberately reuses the Problem waveform, not its semantics. */
-  loopAllowanceWarning(onUnavailable: () => void): () => void {
-    return this.loop("allowance-warning", onUnavailable);
+  loopAllowanceWarning(onAvailabilityChange: AlarmAvailability): () => void {
+    return this.requestAlarm(onAvailabilityChange);
   }
 
-  loopVisibilityWarning(): () => void {
-    return this.loop("visibility-warning", () => {});
+  loopVisibilityWarning(onAvailabilityChange: AlarmAvailability = () => {}): () => void {
+    return this.requestAlarm(onAvailabilityChange);
   }
 
-  private loop(
-    role: "problem" | "allowance-warning" | "visibility-warning",
-    onUnavailable: () => void,
-  ): () => void {
+  private requestAlarm(onAvailabilityChange: AlarmAvailability): () => void {
     const context = this.context;
-    if (!context || context.state !== "running") {
-      onUnavailable();
+    if (!context || (!this.alarm && context.state !== "running")) {
+      onAvailabilityChange(false);
       return () => {};
     }
-    const definition = this.definitions[role === "visibility-warning" ? "problem" : role];
-    const stop = this.start(definition, true, role);
-    let stopped = false;
-    const stateChanged = () => {
-      if (!stopped && context.state !== "running") onUnavailable();
-    };
-    context.addEventListener("statechange", stateChanged);
-    this.played(role);
+    const alarm = this.alarm ?? this.startAlarm(context);
+    const listener: AlarmAvailability = (available) => onAvailabilityChange(available);
+    alarm.listeners.add(listener);
+    listener(context.state === "running");
     return () => {
-      if (stopped) return;
-      stopped = true;
-      context.removeEventListener("statechange", stateChanged);
-      stop();
+      if (alarm.listeners.delete(listener) && alarm.listeners.size === 0) alarm.stop();
     };
+  }
+
+  private startAlarm(context: AudioContext): AlarmLoop {
+    const stop = this.start(this.definitions.problem, true, "problem");
+    const listeners = new Set<AlarmAvailability>();
+    const stateChanged = () => {
+      const available = context.state === "running";
+      for (const listener of listeners) listener(available);
+    };
+    const alarm = {
+      listeners,
+      stop: () => {
+        if (this.alarm !== alarm) return;
+        this.alarm = null;
+        listeners.clear();
+        context.removeEventListener("statechange", stateChanged);
+        stop();
+      },
+    };
+    this.alarm = alarm;
+    context.addEventListener("statechange", stateChanged);
+    this.played("problem");
+    return alarm;
   }
 
   dispose(): void {
+    this.alarm?.stop();
     const context = this.context;
     this.context = null;
     for (const source of this.sources) {
@@ -138,12 +153,12 @@ export class CuePlayer implements Cues {
     if (context) void context.close().catch(() => {});
   }
 
-  private played(role: PlayedRole): void {
+  private played(role: FeedbackRole): void {
     this.count++;
     this.onEvent(role, "started", this.count);
   }
 
-  private start(value: SoundDefinition, loop: boolean, role: PlayedRole): () => void {
+  private start(value: SoundDefinition, loop: boolean, role: FeedbackRole): () => void {
     const context = this.context!;
     let buffer = this.decoded.get(value.id);
     if (!buffer) {
@@ -154,13 +169,7 @@ export class CuePlayer implements Cues {
     const source = context.createBufferSource();
     source.buffer = buffer;
     source.loop = loop;
-    const warningGain = role === "visibility-warning" ? context.createGain() : null;
-    if (warningGain) {
-      // Play 16 dB below the regular Problem loop at the same Cue volume.
-      warningGain.gain.value = 10 ** (-16 / 20);
-      warningGain.connect(this.output!);
-    }
-    source.connect(warningGain ?? this.output!);
+    source.connect(this.output!);
     this.sources.add(source);
     let cleaned = false;
     const clean = () => {
@@ -169,7 +178,6 @@ export class CuePlayer implements Cues {
       this.sources.delete(source);
       this.heartbeats.delete(stop);
       source.disconnect();
-      warningGain?.disconnect();
       this.onEvent(role, "stopped", this.count);
     };
     const stop = () => {
@@ -213,8 +221,8 @@ export interface Cues extends ProblemSound {
   setVolume(percent: number): void;
   play(cue: Cue): void;
   stopHealthyHeartbeat?(): void;
-  loopAllowanceWarning?(onUnavailable: () => void): () => void;
-  loopVisibilityWarning?(): () => void;
+  loopAllowanceWarning?(onAvailabilityChange: AlarmAvailability): () => void;
+  loopVisibilityWarning?(onAvailabilityChange: AlarmAvailability): () => void;
   dispose(): void;
 }
 

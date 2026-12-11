@@ -27,11 +27,11 @@ export type ScenarioKind =
   | "failure"
   | "finalization"
   | "sealing"
-  | "repeated"
   | "allowance-storage-warning"
   | "allowance-duration-warning"
   | "allowance-overlap"
   | "allowance-storage-rejection"
+  | "allowance-storage-transitions"
   | "allowance-duration-rejection"
   | "allowance-duration-zero";
 
@@ -48,7 +48,7 @@ function usageSnapshot(name: ScenarioKind, intervalMs: number): UsageSnapshot {
   return {
     plan: "free",
     audioStorage: {
-      usedBytes: 0,
+      usedBytes: name === "allowance-storage-transitions" ? 107_374_176 : 0,
       grantedBytes: 0,
       warningAtBytes: storageWarning ? 6 : 107_374_182,
       limitBytes: storageWarning ? 12 : 134_217_728,
@@ -141,10 +141,15 @@ export function createLabScenario(options: {
   });
   void session.bootstrap();
   const snapshot = usageSnapshot(name, options.intervalMs);
+  let storageFull = false;
   const usage = createUsage({
     async current() {
       log(`Usage gateway: current ${snapshot.plan} snapshot`);
-      return snapshot;
+      if (!storageFull) return snapshot;
+      return {
+        ...snapshot,
+        audioStorage: { ...snapshot.audioStorage, usedBytes: snapshot.audioStorage.limitBytes },
+      };
     },
   });
   const allowanceFeedback = createAllowanceFeedback(options.cues, scheduler);
@@ -193,13 +198,16 @@ export function createLabScenario(options: {
       const asset = assets.get(id);
       if (!asset) return Promise.reject(new Error(`Unexpected Audio Asset ${id}`));
       const rejectedDimension =
-        frame.seq === 2 && name === "allowance-storage-rejection"
+        storageFull || (frame.seq === 2 && name === "allowance-storage-rejection")
           ? "storage"
-          : frame.seq === 2 && name === "allowance-duration-rejection"
+          : frame.seq >= 2 && name === "allowance-duration-rejection"
             ? "duration"
             : null;
-      if (rejectedDimension && !allowanceRejectedAssets.has(id)) {
-        allowanceRejectedAssets.add(id);
+      if (
+        rejectedDimension &&
+        (rejectedDimension === "duration" || storageFull || !allowanceRejectedAssets.has(id))
+      ) {
+        if (!storageFull) allowanceRejectedAssets.add(id);
         log(
           `Recording gateway: put frame ${id} f${frame.seq} outcome ${rejectedDimension} rejection`,
         );
@@ -330,7 +338,7 @@ export function createLabScenario(options: {
         );
         microphones.push(microphone);
         log("Microphone adapter: open Capture outcome simulated microphone");
-        if (name === "failure" || name === "repeated")
+        if (name === "failure")
           microphone.onStart = () => {
             scheduler.schedule(options.intervalMs + 500, () => microphone.fail());
           };
@@ -360,6 +368,9 @@ export function createLabScenario(options: {
     manual,
     scheduler,
     advance,
+    setStorageFull(full: boolean) {
+      storageFull = full;
+    },
     prepareReview() {
       holdFrames = false;
       holdSeals = true;

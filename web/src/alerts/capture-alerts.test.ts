@@ -34,10 +34,10 @@ it("plays one Problem loop while independently identified Capture alerts remain"
 
 it("acknowledges without ID history and ignores late audio failure after cleanup", () => {
   const stops: ReturnType<typeof vi.fn>[] = [];
-  const unavailable: (() => void)[] = [];
+  const setAvailable: ((available: boolean) => void)[] = [];
   const alerts = createCaptureAlerts({
-    loopProblem(onUnavailable) {
-      unavailable.push(onUnavailable);
+    loopProblem(onAvailabilityChange) {
+      setAvailable.push(onAvailabilityChange);
       const stop = vi.fn();
       stops.push(stop);
       return stop;
@@ -47,7 +47,7 @@ it("acknowledges without ID history and ignores late audio failure after cleanup
 
   alerts.raise(alert);
   alerts.acknowledgeAll();
-  unavailable[0]!();
+  setAvailable[0]!(false);
   expect(alerts.alerts.value).toEqual([]);
   expect(alerts.soundUnavailable.value).toBe(false);
   expect(stops[0]).toHaveBeenCalledOnce();
@@ -56,7 +56,7 @@ it("acknowledges without ID history and ignores late audio failure after cleanup
   expect(alerts.alerts.value).toEqual([alert]);
   expect(stops).toHaveLength(2);
   alerts.dispose();
-  unavailable[1]!();
+  setAvailable[1]!(false);
   expect(alerts.alerts.value).toEqual([alert]);
   expect(alerts.soundUnavailable.value).toBe(false);
   expect(stops[1]).toHaveBeenCalledOnce();
@@ -73,4 +73,25 @@ it("keeps alerts visible when Problem playback cannot start", () => {
   alerts.raise({ kind: "capture-finalization-failed", sectionId: "section-one" });
   expect(alerts.alerts.value).toHaveLength(1);
   expect(alerts.soundUnavailable.value).toBe(true);
+});
+
+it("silences the loop while retaining alerts and lets a new alert sound", () => {
+  const stop = vi.fn();
+  const loopProblem = vi.fn(() => stop);
+  const alerts = createCaptureAlerts({ loopProblem });
+  const first = { kind: "unrequested-capture-stop" as const, sectionId: "section-one" };
+  const next = { kind: "audio-asset-sealing-failed" as const, sectionId: "section-one" };
+
+  alerts.raise(first);
+  alerts.muteSound();
+  alerts.raise(first);
+  expect(alerts.alerts.value).toEqual([first]);
+  expect(alerts.soundMuted.value).toBe(true);
+  expect(stop).toHaveBeenCalledOnce();
+  expect(loopProblem).toHaveBeenCalledOnce();
+
+  alerts.raise(next);
+  expect(alerts.alerts.value).toEqual([first, next]);
+  expect(alerts.soundMuted.value).toBe(false);
+  expect(loopProblem).toHaveBeenCalledTimes(2);
 });

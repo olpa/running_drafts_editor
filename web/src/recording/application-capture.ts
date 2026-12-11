@@ -5,7 +5,7 @@ import type { CaptureAlerts } from "../alerts/capture-alerts.ts";
 import { createCaptureFeedback, type CaptureVisibilityWarning } from "./capture-feedback.ts";
 import type { Cues } from "./cues.ts";
 import type { AllowanceFeedback } from "../alerts/allowance-feedback.ts";
-import type { Usage } from "../usage/usage.ts";
+import { storageLevel, type Usage } from "../usage/usage.ts";
 import type { UsageSnapshot } from "../usage/gateway.ts";
 import type { SectionEvent } from "./section-events.ts";
 import {
@@ -60,6 +60,8 @@ export interface AllowanceWarningView {
   readonly durationRemainingMs: number | null;
 }
 
+export const CUE_VOLUME_STEP = 5;
+
 /**
  * Page-lifetime recording. It outlives every view, so retained audio is never lost by
  * navigation, and it follows the signed-in Account.
@@ -76,10 +78,15 @@ export interface ApplicationCapture {
   /** The signed-in Account owns the recorder in memory. */
   readonly ownsCurrentSession: Readonly<Ref<boolean>>;
   readonly focused: Readonly<Ref<boolean>>;
+  readonly storageFull: Readonly<Ref<boolean>>;
+  readonly alarmActive: Readonly<Ref<boolean>>;
+  readonly alarmUnavailable: Readonly<Ref<boolean>>;
   readonly allowanceWarnings: Readonly<Ref<AllowanceWarningView>>;
   readonly cueVolumePercent: Readonly<Ref<number>>;
   readonly visibilityWarnings: Readonly<Ref<readonly CaptureVisibilityWarning[]>>;
   acknowledgeVisibilityWarning(sectionId: string, warningId: number): void;
+  silenceAlarm(): void;
+  clearAlarm(): void;
   /** Prepare an idle modal workspace for a new or existing Project. */
   prepare(projectId?: string): boolean;
   /** Release an idle modal workspace. Active or pending work refuses release. */
@@ -106,6 +113,30 @@ export interface ApplicationCapture {
 export function createApplicationCapture(options: ApplicationCaptureOptions): ApplicationCapture {
   const { config, environment, cues } = options;
   const feedback = createCaptureFeedback(cues, options.alerts);
+  const allowanceFeedback = options.allowanceFeedback;
+  const alarmActive = computed(
+    () =>
+      options.alerts.soundActive.value ||
+      feedback.visibilitySound.value === "playing" ||
+      (!!allowanceFeedback?.active.value && !allowanceFeedback.soundUnavailable.value),
+  );
+  const alarmUnavailable = computed(
+    () =>
+      !alarmActive.value &&
+      (options.alerts.soundUnavailable.value ||
+        feedback.visibilitySound.value === "unavailable" ||
+        !!allowanceFeedback?.soundUnavailable.value),
+  );
+  function silenceAlarm(): void {
+    feedback.silenceVisibilitySound();
+    options.allowanceFeedback?.silence();
+    options.alerts.muteSound();
+  }
+  function clearAlarm(): void {
+    silenceAlarm();
+    feedback.clearVisibilityWarnings();
+    options.alerts.acknowledgeAll();
+  }
   const ownershipWarning = shallowRef("");
   const recorder = shallowRef<Project | null>(null);
   const moduleAccountId = shallowRef<AccountId | null>(null);
@@ -119,6 +150,7 @@ export function createApplicationCapture(options: ApplicationCaptureOptions): Ap
   let targetProjectId = options.projectId;
 
   const snapshot = computed(() => recorder.value?.snapshot.value ?? IDLE_SNAPSHOT);
+  const storageFull = computed(() => storageLevel(options.usage?.snapshot.value) === "full");
   const hasRecorder = computed(() => recorder.value !== null);
   const hasRetainedWork = computed(() => snapshot.value.hasPendingWork);
   const hasUnsecuredAudio = computed(() => snapshot.value.hasUnsecuredAudio);
@@ -255,7 +287,13 @@ export function createApplicationCapture(options: ApplicationCaptureOptions): Ap
   }
 
   function start(): void {
-    if (!snapshot.value.canStart || !options.authorizeStart() || !ownsCurrentSession.value) return;
+    if (
+      !snapshot.value.canStart ||
+      storageFull.value ||
+      !options.authorizeStart() ||
+      !ownsCurrentSession.value
+    )
+      return;
     cues.prepare();
     void options.usage?.refresh();
     void recorder.value?.start();
@@ -276,10 +314,18 @@ export function createApplicationCapture(options: ApplicationCaptureOptions): Ap
     hasUnsecuredAudio,
     ownsCurrentSession,
     focused,
+    storageFull,
+    alarmActive,
+    alarmUnavailable,
     allowanceWarnings,
     cueVolumePercent,
     visibilityWarnings: feedback.visibilityWarnings,
-    acknowledgeVisibilityWarning: feedback.acknowledgeVisibilityWarning,
+    acknowledgeVisibilityWarning(sectionId, warningId) {
+      silenceAlarm();
+      feedback.acknowledgeVisibilityWarning(sectionId, warningId);
+    },
+    silenceAlarm,
+    clearAlarm,
     prepare(projectId) {
       if (focused.value || hasRetainedWork.value) return false;
       workspaceOpen = true;
@@ -334,7 +380,13 @@ export function createApplicationCapture(options: ApplicationCaptureOptions): Ap
     },
     cancelStartup: () => recorder.value?.cancelStartup() ?? false,
     setCueVolume(percent) {
-      if (!Number.isFinite(percent) || percent < 0 || percent > 100 || percent % 10 !== 0) return;
+      if (
+        !Number.isFinite(percent) ||
+        percent < 0 ||
+        percent > 100 ||
+        percent % CUE_VOLUME_STEP !== 0
+      )
+        return;
       cues.setVolume(percent);
       cueVolumePercent.value = percent;
     },
@@ -357,11 +409,13 @@ export function createApplicationCapture(options: ApplicationCaptureOptions): Ap
       )
         return false;
       if (ownsCurrentSession.value) recorder.value?.discard();
+      clearAlarm();
       resetRecorder();
       return true;
     },
     discardAll() {
       if (ownsCurrentSession.value) recorder.value?.discard();
+      clearAlarm();
       workspaceOpen = false;
       targetProjectId = undefined;
       resetRecorder();

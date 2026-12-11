@@ -1,12 +1,17 @@
-import { shallowRef, watch } from "vue";
-import { captureAlertId, type CaptureAlerts, type CaptureAlert } from "../alerts/capture-alerts.ts";
+import { shallowRef } from "vue";
+import {
+  captureAlertId,
+  type AlarmAvailability,
+  type CaptureAlerts,
+  type CaptureAlert,
+} from "../alerts/capture-alerts.ts";
 import type { Cue } from "./cues.ts";
 import type { SectionEvent } from "./section-events.ts";
 
 interface CueSink {
   play(cue: Cue): void;
   stopHealthyHeartbeat?(): void;
-  loopVisibilityWarning?(): () => void;
+  loopVisibilityWarning?(onAvailabilityChange: AlarmAvailability): () => void;
 }
 
 export interface CaptureVisibilityWarning {
@@ -19,18 +24,28 @@ export interface CaptureVisibilityWarning {
 export function createCaptureFeedback(cues: CueSink, alerts: CaptureAlerts) {
   const completionBlocked = new Set<string>();
   const visibilityWarnings = shallowRef<readonly CaptureVisibilityWarning[]>([]);
+  const visibilitySound = shallowRef<"idle" | "playing" | "unavailable">("idle");
   let audibleSection: string | null = null;
   let stopVisibilitySound: (() => void) | null = null;
+  let visibilitySoundGeneration = 0;
 
   function syncVisibilitySound(): void {
-    if (audibleSection && !alerts.alerts.value.length) {
+    if (audibleSection) {
       if (stopVisibilitySound) return;
+      const generation = ++visibilitySoundGeneration;
       try {
-        stopVisibilitySound = cues.loopVisibilityWarning?.() ?? null;
+        visibilitySound.value = cues.loopVisibilityWarning ? "playing" : "unavailable";
+        stopVisibilitySound =
+          cues.loopVisibilityWarning?.((available) => {
+            if (generation === visibilitySoundGeneration)
+              visibilitySound.value = available ? "playing" : "unavailable";
+          }) ?? null;
       } catch {
-        /* The local warning is still available. */
+        visibilitySound.value = "unavailable";
       }
     } else {
+      visibilitySoundGeneration++;
+      visibilitySound.value = "idle";
       const stop = stopVisibilitySound;
       stopVisibilitySound = null;
       try {
@@ -46,7 +61,6 @@ export function createCaptureFeedback(cues: CueSink, alerts: CaptureAlerts) {
     syncVisibilitySound();
   }
 
-  const stopWatchingAlerts = watch(alerts.alerts, syncVisibilitySound, { flush: "sync" });
   function raise(alert: CaptureAlert): void {
     alerts.raise(alert);
   }
@@ -140,6 +154,7 @@ export function createCaptureFeedback(cues: CueSink, alerts: CaptureAlerts) {
 
   return Object.assign(feedback, {
     visibilityWarnings,
+    visibilitySound,
     acknowledgeVisibilityWarning(sectionId: string, warningId: number) {
       visibilityWarnings.value = visibilityWarnings.value.filter(
         (warning) => warning.sectionId !== sectionId || warning.warningId !== warningId,
@@ -147,9 +162,7 @@ export function createCaptureFeedback(cues: CueSink, alerts: CaptureAlerts) {
       silenceVisibilitySound();
     },
     clearVisibilityWarnings,
-    dispose() {
-      stopWatchingAlerts();
-      clearVisibilityWarnings();
-    },
+    silenceVisibilitySound,
+    dispose: clearVisibilityWarnings,
   });
 }
