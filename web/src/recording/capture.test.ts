@@ -98,6 +98,7 @@ class FakeRecorder extends EventTarget {
 
 class FakeTrack extends EventTarget {
   readyState: MediaStreamTrackState = "live";
+  muted = false;
   stops = 0;
   constructor(readonly settings: MediaTrackSettings = {}) {
     super();
@@ -158,6 +159,55 @@ function installMicrophone(
     },
   });
 }
+
+it("observes visibility and track state and releases the Capture wake lock", async () => {
+  installRecorder();
+  const track = new FakeTrack();
+  installMicrophone([track]);
+  const page = Object.assign(new EventTarget(), { hidden: false });
+  vi.stubGlobal("document", page);
+  const release = vi.fn(async () => {});
+  const releaseAfterStop = vi.fn(async () => {});
+  let grantAfterStop: (value: {
+    release: typeof releaseAfterStop;
+    released: boolean;
+  }) => void = () => assert.fail("Wake lock was not requested again");
+  const request = vi
+    .fn()
+    .mockResolvedValueOnce({ release, released: false })
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          grantAfterStop = resolve;
+        }),
+    );
+  Object.defineProperty(navigator, "wakeLock", { value: { request } });
+  const capture = await openMicrophoneCapture({ onError: assert.fail });
+  const states: { hidden: boolean; listening: boolean }[] = [];
+  const stop = capture.observeInput!((state) => states.push(state));
+  await Promise.resolve();
+  page.hidden = true;
+  page.dispatchEvent(new Event("visibilitychange"));
+  assert.equal(release.mock.calls.length, 1);
+  track.muted = true;
+  page.hidden = false;
+  page.dispatchEvent(new Event("visibilitychange"));
+  track.muted = false;
+  track.dispatchEvent(new Event("unmute"));
+  stop();
+  grantAfterStop({ release: releaseAfterStop, released: false });
+  await Promise.resolve();
+  assert.equal(releaseAfterStop.mock.calls.length, 1);
+  page.dispatchEvent(new Event("visibilitychange"));
+  assert.deepEqual(request.mock.calls, [["screen"], ["screen"]]);
+  assert.deepEqual(states, [
+    { hidden: false, listening: true },
+    { hidden: true, listening: false },
+    { hidden: false, listening: false },
+    { hidden: false, listening: true },
+  ]);
+  capture.dispose();
+});
 
 it("one recorder uses explicit frame requests and stop retains its final partial event", async () => {
   installRecorder();

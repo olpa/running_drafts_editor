@@ -20,10 +20,15 @@ const storageFull = computed(() => storageLevel(usage?.snapshot.value) === "full
 <template>
   <section data-testid="project-list-page" aria-labelledby="projects-title">
     <h1 id="projects-title" tabindex="-1">Projects</h1>
+    <p id="recording-screen-help">
+      Keep this page visible while recording. Locking the screen or leaving the page can interrupt
+      recording.
+    </p>
     <button
       type="button"
       class="primary"
       data-testid="new-recording"
+      aria-describedby="recording-screen-help"
       :disabled="storageFull"
       @click="$emit('newRecording')"
     >
@@ -88,6 +93,7 @@ const storageFull = computed(() => storageLevel(usage?.snapshot.value) === "full
       type="button"
       class="primary"
       data-testid="new-recording-after-list"
+      aria-describedby="recording-screen-help"
       :disabled="storageFull"
       @click="$emit('newRecording')"
     >

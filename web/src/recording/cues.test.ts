@@ -162,6 +162,30 @@ describe("production sound feedback", () => {
     player.dispose();
   });
 
+  it("loops the Problem waveform at lower gain for visibility warnings", async () => {
+    const context = new Audio();
+    vi.stubGlobal("AudioContext", function () {
+      return context;
+    });
+    const player = new CuePlayer();
+    await player.prepare();
+    player.play("healthy-heartbeat");
+    player.stopHealthyHeartbeat();
+    expect(context.sources[0]?.stop).toHaveBeenCalledOnce();
+    const stopWarning = player.loopVisibilityWarning();
+    const stopProblem = player.loopProblem(() => {});
+    expect(context.sources[1]?.loop).toBe(true);
+    expect(context.sources[1]?.buffer?.samples).toEqual(context.sources[2]?.buffer?.samples);
+    expect(context.gains[1]?.gain.value).toBeCloseTo(0.15849, 5);
+    expect(context.sources[1]?.connect).toHaveBeenCalledWith(context.gains[1]);
+    expect(context.gains[1]?.connect).toHaveBeenCalledWith(context.gains[0]);
+    stopWarning();
+    expect(context.gains[1]?.disconnect).toHaveBeenCalledOnce();
+    expect(context.sources[2]?.stop).not.toHaveBeenCalled();
+    stopProblem();
+    player.dispose();
+  });
+
   it("accepts an independent definition for every semantic meaning", async () => {
     const context = new Audio();
     vi.stubGlobal("AudioContext", function () {

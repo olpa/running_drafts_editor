@@ -4,6 +4,9 @@ status: accepted
 
 # Let Section Capture and Delivery own frame cycles and feedback events
 
+[ADR 0006](0006-qualify-the-healthy-heartbeat-after-visibility-loss.md) refines
+the cue policy for Capture after the page goes hidden.
+
 Browser Capture, Transport frame production, durable delivery, and user feedback
 form one safety-sensitive workflow. Implement that workflow as one deep **Section
 Capture and Delivery** module. Its interface exposes Section actions, observable

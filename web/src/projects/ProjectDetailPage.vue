@@ -326,6 +326,10 @@ const storageFull = computed(() => storageLevel(usage?.snapshot.value) === "full
             Record more
           </button>
           <p id="record-more-help">Adds audio to this Project.</p>
+          <p>
+            Keep this page visible while recording. Locking the screen or leaving the page can
+            interrupt recording.
+          </p>
         </div>
         <RouterLink class="back-link" :to="projectsLocation">
           <span aria-hidden="true">«</span>

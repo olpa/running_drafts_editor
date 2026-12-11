@@ -2,6 +2,7 @@
 import StorageStatus from "../usage/StorageStatus.vue";
 import { computed, ref, watch } from "vue";
 import CaptureAlerts from "../alerts/CaptureAlerts.vue";
+import CaptureVisibilityWarnings from "./CaptureVisibilityWarnings.vue";
 import AllowanceFeedback from "../alerts/AllowanceFeedback.vue";
 import AllowanceStatus from "./AllowanceStatus.vue";
 import MicrophoneAccessPrompt from "./MicrophoneAccessPrompt.vue";
@@ -104,6 +105,7 @@ watch(
           </template>
           <template #feedback>
             <CaptureAlerts compact />
+            <CaptureVisibilityWarnings />
             <StorageStatus capture />
             <AllowanceStatus duration-only />
             <AllowanceFeedback />

@@ -2,7 +2,7 @@ import { computed, inject, shallowRef, watch, type InjectionKey, type Ref } from
 import { RadarLog } from "../shared/radar-log.ts";
 import type { AccountId } from "../session/gateway.ts";
 import type { CaptureAlerts } from "../alerts/capture-alerts.ts";
-import { createCaptureFeedback } from "./capture-feedback.ts";
+import { createCaptureFeedback, type CaptureVisibilityWarning } from "./capture-feedback.ts";
 import type { Cues } from "./cues.ts";
 import type { AllowanceFeedback } from "../alerts/allowance-feedback.ts";
 import type { Usage } from "../usage/usage.ts";
@@ -78,6 +78,8 @@ export interface ApplicationCapture {
   readonly focused: Readonly<Ref<boolean>>;
   readonly allowanceWarnings: Readonly<Ref<AllowanceWarningView>>;
   readonly cueVolumePercent: Readonly<Ref<number>>;
+  readonly visibilityWarnings: Readonly<Ref<readonly CaptureVisibilityWarning[]>>;
+  acknowledgeVisibilityWarning(sectionId: string, warningId: number): void;
   /** Prepare an idle modal workspace for a new or existing Project. */
   prepare(projectId?: string): boolean;
   /** Release an idle modal workspace. Active or pending work refuses release. */
@@ -276,6 +278,8 @@ export function createApplicationCapture(options: ApplicationCaptureOptions): Ap
     focused,
     allowanceWarnings,
     cueVolumePercent,
+    visibilityWarnings: feedback.visibilityWarnings,
+    acknowledgeVisibilityWarning: feedback.acknowledgeVisibilityWarning,
     prepare(projectId) {
       if (focused.value || hasRetainedWork.value) return false;
       workspaceOpen = true;
@@ -292,6 +296,7 @@ export function createApplicationCapture(options: ApplicationCaptureOptions): Ap
       return true;
     },
     setSessionAccount(accountId) {
+      if (sessionAccountId.value !== accountId) feedback.clearVisibilityWarnings();
       sessionAccountId.value = accountId;
       const current = recorder.value;
       if (!current) {
@@ -364,6 +369,7 @@ export function createApplicationCapture(options: ApplicationCaptureOptions): Ap
     },
     dispose() {
       resetRecorder();
+      feedback.dispose();
     },
   };
 }

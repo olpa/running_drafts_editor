@@ -9,7 +9,16 @@ export type SectionEvent =
       totalBytes: number;
       captureActive: boolean;
     }
-  | { type: "transportFrameSecured"; frameId: number; captureActive: boolean; finalFrame: boolean }
+  | {
+      type: "transportFrameSecured";
+      frameId: number;
+      captureActive: boolean;
+      finalFrame: boolean;
+      heartbeatSuppressed?: true;
+    }
+  | { type: "captureVisibilityLost"; warningId: number; startMs: number }
+  | { type: "captureVisibilityIntervalEnded"; warningId: number; endMs: number }
+  | { type: "captureVisibilityWarningEnded" }
   | { type: "transportFrameOverdue"; frameId: number; elapsedSeconds: number }
   | { type: "audioAssetSealed" }
   | { type: "captureFinalizationFailed"; reason: StopReason; error: unknown }

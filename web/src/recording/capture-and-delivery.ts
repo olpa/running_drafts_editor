@@ -117,6 +117,44 @@ export function createCaptureAndDelivery(options: {
   let lastLevelAt: number | null = null;
   let lastHistoryAt: number | null = null;
   let peakObservedAt = 0;
+  let stopObservingInput: (() => void) | undefined;
+  let warningId = 0;
+  let hiddenIntervalOpen = false;
+  let inputUncertain = false;
+  let firstRecoveryFrame: number | null = null;
+
+  function endVisibilityInterval(at: number): void {
+    if (!hiddenIntervalOpen) return;
+    hiddenIntervalOpen = false;
+    emit({ type: "captureVisibilityIntervalEnded", warningId, endMs: at - startedAt });
+  }
+
+  function observeInput(): void {
+    stopObservingInput = microphone?.observeInput?.(({ hidden, listening }) => {
+      const now = scheduler.now();
+      if (hidden && !hiddenIntervalOpen) {
+        hiddenIntervalOpen = true;
+        inputUncertain = true;
+        emit({ type: "captureVisibilityLost", warningId: ++warningId, startMs: now - startedAt });
+      }
+      if (!inputUncertain) return;
+      if (!listening) {
+        firstRecoveryFrame = null;
+      } else {
+        // The next request closes audio already being recorded. Only the frame
+        // after that new boundary can have been captured entirely since return.
+        firstRecoveryFrame ??= nextFrame + 1;
+        endVisibilityInterval(now);
+      }
+    });
+  }
+
+  function finishObservingInput(): void {
+    stopObservingInput?.();
+    stopObservingInput = undefined;
+    firstRecoveryFrame = null;
+    endVisibilityInterval(scheduler.now());
+  }
 
   function emit(event: SectionEvent): void {
     if (!disposed) options.onEvent(event);
@@ -279,6 +317,8 @@ export function createCaptureAndDelivery(options: {
     if (phase.value === "capturing") elapsedMs.value = scheduler.now() - startedAt;
     stoppedUnexpectedly.value = reason !== "user";
     phase.value = "finalizing";
+    finishObservingInput();
+    if (inputUncertain) emit({ type: "captureVisibilityWarningEnded" });
     clearMicrophoneLevel();
     timing.stopFrameTicks();
     delivery.captureStopping(reason);
@@ -410,11 +450,23 @@ export function createCaptureAndDelivery(options: {
             if (scheduler.now() > pending.at + timingValue.secureDeadlineMs) overdue(frame.seq);
             requested.delete(frame.seq);
             refreshOverdue();
+            if (
+              phase.value === "capturing" &&
+              inputUncertain &&
+              firstRecoveryFrame !== null &&
+              frame.seq >= firstRecoveryFrame &&
+              !pending.final
+            ) {
+              inputUncertain = false;
+              firstRecoveryFrame = null;
+              emit({ type: "captureVisibilityWarningEnded" });
+            }
             emit({
               type: "transportFrameSecured",
               frameId: frame.seq,
               captureActive: phase.value === "capturing",
               finalFrame: pending.final,
+              ...(inputUncertain ? { heartbeatSuppressed: true } : {}),
             });
           },
           onDelayed() {}, // Retry timing is diagnostic, not the securing deadline.
@@ -469,6 +521,7 @@ export function createCaptureAndDelivery(options: {
         phase.value = "capturing";
         startedAt = scheduler.now();
         emit({ type: "captureStarted" });
+        observeInput();
         sampleMicrophoneLevel(++sampleGeneration);
         timing.startFrameTicks();
       } catch (error) {
@@ -488,6 +541,7 @@ export function createCaptureAndDelivery(options: {
       }
       elapsedMs.value = scheduler.now() - startedAt;
       phase.value = "paused";
+      finishObservingInput();
       timing.stopFrameTicks();
       clearMicrophoneLevel();
       emit({ type: "capturePaused" });
@@ -502,6 +556,7 @@ export function createCaptureAndDelivery(options: {
       }
       startedAt = scheduler.now() - elapsedMs.value;
       phase.value = "capturing";
+      observeInput();
       timing.startFrameTicks();
       sampleMicrophoneLevel(++sampleGeneration);
       emit({ type: "captureStarted" });
@@ -531,6 +586,8 @@ export function createCaptureAndDelivery(options: {
     },
     discard: () => delivery?.discard(),
     dispose() {
+      finishObservingInput();
+      if (inputUncertain) emit({ type: "captureVisibilityWarningEnded" });
       disposed = true;
       timing.dispose();
       for (const cancel of timers) cancel();
