@@ -44,6 +44,9 @@ it("steps from a saved upload through the soft limit, hard stop and recovery", a
     expect(view.get("[data-testid=secured-through]").text()).toContain("00:10");
     const error = view.get("[data-testid=capture-error]");
     expect(error.text()).toContain("Recording stopped because storage is full.");
+    expect(error.text()).toContain(
+      "Free up storage in another tab, then come back and retry saving.",
+    );
     expect(error.text()).toContain("Unsaved tail: ~5 seconds");
     expect(error.get("details").text()).toContain("Reference ID: storybook-asset-1");
     expect(view.find("[data-testid=capture-alerts]").exists()).toBe(false);

@@ -15,7 +15,6 @@ const kinds: ScenarioKind[] = [
   "failure",
   "finalization",
   "sealing",
-  "repeated",
   "allowance-storage-warning",
   "allowance-duration-warning",
   "allowance-overlap",

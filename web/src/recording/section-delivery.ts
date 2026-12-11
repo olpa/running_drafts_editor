@@ -43,6 +43,7 @@ type CloseLifecycle =
   | { kind: "closed"; command: CloseCommand; result: AudioAssetSummary };
 
 export interface DeliveryView {
+  readonly stopReason: StopReason | null;
   readonly securedMs: number;
   readonly pendingFrames: number;
   readonly pendingMs: number;
@@ -361,6 +362,7 @@ export function createSectionDelivery(options: SectionDeliveryOptions): SectionD
     const closeProblem =
       closing.kind === "failed" && closing.command.kind === "interrupt" ? closing.problem : "";
     return {
+      stopReason: state.reason,
       securedMs: state.securedMs,
       pendingFrames: state.pendingFrames,
       pendingMs: state.pendingMs,

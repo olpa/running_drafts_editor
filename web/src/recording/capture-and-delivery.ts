@@ -337,9 +337,8 @@ export function createCaptureAndDelivery(options: {
     } catch (error) {
       if (disposed) return;
       stoppedUnexpectedly.value = true;
-      captureFinalizationProblem.value =
-        errorMessage(error) || "The microphone did not finish collecting audio.";
-      const problem = `Capture was interrupted while finalizing: ${captureFinalizationProblem.value}`;
+      const problem = `Capture was interrupted while finalizing: ${errorMessage(error) || "The microphone did not finish collecting audio."}`;
+      captureFinalizationProblem.value = problem;
       delivery.captureFailedToFinalize(problem);
       options.log(`ERR ${problem}`);
       emit({ type: "captureFinalizationFailed", reason, error });
@@ -368,6 +367,7 @@ export function createCaptureAndDelivery(options: {
       ? Math.max(0, elapsedMs.value - (delivered?.lastFrameEndMs ?? 0))
       : 0;
     return {
+      stopReason: delivered?.stopReason ?? null,
       securedMs: delivered?.securedMs ?? 0,
       pendingFrames: (delivered?.pendingFrames ?? 0) + missing,
       pendingMs: (delivered?.pendingMs ?? 0) + unfinalizedMs,

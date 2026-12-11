@@ -13,6 +13,7 @@ function snapshot(overrides: Partial<SectionSnapshot> = {}): SectionSnapshot {
     paused: false,
     deliveryNeedsAction: false,
     stoppedUnexpectedly: false,
+    stopReason: null,
     missingAudio: false,
     canAcceptIncomplete: false,
     finalizingCapture: false,

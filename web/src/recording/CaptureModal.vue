@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import StorageStatus from "../usage/StorageStatus.vue";
+import { storageLevel, useUsage } from "../usage/usage.ts";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import CaptureAlerts from "../alerts/CaptureAlerts.vue";
 import { captureAlertId, useCaptureAlerts } from "../alerts/capture-alerts.ts";
@@ -19,55 +20,10 @@ const emit = defineEmits<{ close: []; discard: [confirmation: string] }>();
 const recording = useApplicationCapture();
 const microphoneAccess = useMicrophoneAccess();
 const alerts = useCaptureAlerts();
+const usage = useUsage(true);
 const snapshot = recording.snapshot;
 onBeforeUnmount(recording.clearAlarm);
 const section = computed(() => snapshot.value.sections.at(-1));
-const captureError = computed(() => {
-  const current = section.value;
-  if (!current || current.capturing || current.paused) return;
-  const { allowanceRejection, captureFinalizationProblem, canRetryClose, canRetryCompletion } =
-    current;
-  const sealingFailed = canRetryClose || canRetryCompletion;
-  if (!allowanceRejection && !captureFinalizationProblem && !sealingFailed) return;
-
-  let title = "The recording couldn’t be finalized.";
-  let guidance = "Retry finalization to finish the recording.";
-  if (allowanceRejection === "storage") {
-    title = current.stoppedUnexpectedly
-      ? "Recording stopped because storage is full."
-      : "Storage is full. Audio couldn’t finish saving.";
-    guidance = "Free up storage, then retry uploading.";
-  } else if (allowanceRejection === "duration") {
-    title = current.stoppedUnexpectedly
-      ? "Recording stopped at the duration limit."
-      : "The recording reached its duration limit before all audio could be saved.";
-    guidance = "The duration limit may prevent the unsaved audio from being saved.";
-  } else if (captureFinalizationProblem) {
-    title = "The browser couldn’t finish collecting audio.";
-    guidance = current.canUploadPending
-      ? "Retry uploading the audio still in this tab."
-      : current.canAcceptIncomplete
-        ? "Accept the incomplete recording to keep the audio that was saved."
-        : "Some recent audio may be missing.";
-  }
-
-  const alertIds = alerts.alerts.value
-    .filter(
-      (alert) =>
-        alert.sectionId === current.sectionId &&
-        ((alert.kind === "unrequested-capture-stop" &&
-          (allowanceRejection || captureFinalizationProblem)) ||
-          (alert.kind === "capture-finalization-failed" && captureFinalizationProblem) ||
-          (alert.kind === "audio-asset-sealing-failed" && sealingFailed)),
-    )
-    .map(captureAlertId);
-  const details = [
-    ...(captureFinalizationProblem ? [captureFinalizationProblem] : []),
-    ...(sealingFailed ? [current.closeProblem || current.completionProblem] : []),
-    ...current.diagnosticDetails,
-  ];
-  return { section: current, title, guidance, details, alertIds };
-});
 const mayClose = computed(
   () =>
     props.discarded ||
@@ -80,6 +36,91 @@ const mayDiscard = computed(
     section.value.deliveryNeedsAction &&
     !recording.focused.value,
 );
+const captureError = computed(() => {
+  const activeSection = section.value;
+  const current =
+    activeSection && !activeSection.capturing && !activeSection.paused ? activeSection : undefined;
+  const attentionAlerts = alerts.alerts.value.filter(
+    (alert) => alert.kind !== "transport-frame-overdue",
+  );
+  const alertIds = attentionAlerts.map(captureAlertId);
+  const { startProblem } = snapshot.value;
+  if (startProblem) {
+    return {
+      section: undefined,
+      title: "Recording couldn’t start.",
+      guidance: "Check Details, then retry.",
+      details: [startProblem],
+      noTailToRetry: false,
+      alertIds,
+    };
+  }
+
+  let title = "";
+  let guidance = "";
+  const canRetry = recording.ownsCurrentSession.value;
+  const sealingProblem = current?.closeProblem || current?.completionProblem;
+  const missingEnd = !!(current?.captureFinalizationProblem || current?.missingAudio);
+  if (current?.allowanceRejection === "storage") {
+    const full = storageLevel(usage?.snapshot.value) === "full";
+    title = full
+      ? current.stoppedUnexpectedly
+        ? "Recording stopped because storage is full."
+        : "Storage is full. Audio couldn’t finish saving."
+      : "There isn’t enough storage to save the end of the recording.";
+    if (canRetry && current.canUploadPending)
+      guidance = "Free up storage in another tab, then come back and retry saving.";
+  } else if (current?.allowanceRejection === "duration") {
+    title = current.stoppedUnexpectedly
+      ? "Recording stopped at the duration limit."
+      : "The recording reached its duration limit before all audio could be saved.";
+    if (canRetry && current.canUploadPending)
+      guidance = "Retry saving if the duration limit increases, or discard the unsaved tail.";
+  } else if (missingEnd) {
+    title = "The end of the recording couldn’t be saved.";
+    if (
+      current?.captureFinalizationProblem &&
+      current.problem !== current.captureFinalizationProblem
+    )
+      guidance = current.problem;
+  } else if (sealingProblem) {
+    title = "The recording couldn’t be finalized.";
+  } else if (current?.stopReason === "capture" && !current.diagnosticDetails.length) {
+    title = "Recording stopped because the microphone became unavailable.";
+  } else if (current?.problem) {
+    title = current.problem;
+  } else if (current?.deliveryNeedsAction && current.hasUnsecuredAudio) {
+    title = "Some audio couldn’t be saved.";
+  } else if (current?.stoppedUnexpectedly || attentionAlerts.length) {
+    title = "Recording stopped unexpectedly.";
+  }
+
+  if (!title) return;
+  if (canRetry && (current?.canRetryClose || current?.canRetryCompletion)) {
+    guidance ||= "Retry finalization to finish the recording.";
+  } else if (canRetry && current?.canUploadPending) {
+    guidance ||= "Retry saving the audio still in this tab.";
+  } else if (current?.canAcceptIncomplete) {
+    guidance ||= "Accept the incomplete recording to keep the saved audio.";
+  } else if (mayDiscard.value) {
+    guidance ||= "Discard the unsaved tail to close Capture.";
+  } else if (current?.hasUnsecuredAudio && !current.deliveryNeedsAction) {
+    guidance ||= "Saving the remaining audio.";
+  } else if (current && mayClose.value) {
+    guidance ||= current.securedMs
+      ? "Close Capture to keep the saved audio."
+      : "Close Capture before starting a new recording.";
+  }
+
+  const noTailToRetry =
+    missingEnd && !!current && (!current.hasUnsecuredAudio || current.canAcceptIncomplete);
+  const details = [
+    ...(current?.captureFinalizationProblem ? [current.captureFinalizationProblem] : []),
+    ...(sealingProblem ? [sealingProblem] : []),
+    ...(current?.diagnosticDetails ?? []),
+  ];
+  return { section: current, title, guidance, details, alertIds, noTailToRetry };
+});
 const discardDuration = computed(() => {
   const pendingMs = section.value?.pendingMs ?? 0;
   if (!mayDiscard.value || section.value?.canAcceptIncomplete || pendingMs <= 0) return null;
@@ -91,14 +132,14 @@ const discardDuration = computed(() => {
 const acceptedIncomplete = ref(false);
 function retryUpload(): void {
   const current = captureError.value;
-  if (!current) return;
+  if (!current?.section || !recording.ownsCurrentSession.value) return;
   current.alertIds.forEach((id) => alerts.resolve(id));
   recording.uploadPendingAudio(current.section.sectionId);
 }
 
 function retryFinalization(): void {
   const current = captureError.value;
-  if (!current) return;
+  if (!current?.section || !recording.ownsCurrentSession.value) return;
   current.alertIds.forEach((id) => alerts.resolve(id));
   recording.retryClose(current.section.sectionId);
 }
@@ -111,7 +152,7 @@ function requestDiscard(): void {
   emit(
     "discard",
     acceptedIncomplete.value
-      ? "Accept the incomplete recording? Audio that could not be collected will be left out. Secured audio will be kept."
+      ? "Accept the incomplete recording? The missing audio can’t be recovered. Audio already saved remains available."
       : `Discard ${unsavedAudio} from this tab? Audio already saved remains available. This cannot be undone.`,
   );
 }
@@ -123,6 +164,8 @@ watch(
     if (
       current.startProblem ||
       latest?.stoppedUnexpectedly ||
+      latest?.problem ||
+      latest?.completionProblem ||
       latest?.deliveryNeedsAction ||
       latest?.canRetryCompletion ||
       latest?.canRetryClose
@@ -168,13 +211,13 @@ watch(
       <p v-if="discarded" role="status">
         {{
           acceptedIncomplete
-            ? "Incomplete recording accepted. Secured audio was kept."
+            ? "Incomplete recording accepted. Saved audio remains available."
             : "Unsaved audio was discarded. Any audio already saved remains available."
         }}
       </p>
       <div v-else :inert="microphoneAccess.takeoverRequested.value || undefined">
         <slot />
-        <RecordingPanel single-run :error-section-id="captureError?.section.sectionId">
+        <RecordingPanel single-run :error-section-id="captureError?.section?.sectionId">
           <template #delay-action>
             <CaptureAlerts compact delay-sound-only />
           </template>
@@ -186,20 +229,46 @@ watch(
             >
               <div role="alert">
                 <strong>{{ captureError.title }}</strong>
-                <p v-if="captureError.guidance">{{ captureError.guidance }}</p>
+                <p v-if="captureError.guidance">
+                  {{ captureError.guidance }}
+                </p>
+                <p v-if="captureError.alertIds.length && alerts.soundUnavailable.value">
+                  Alarm sound is unavailable.
+                </p>
                 <div
-                  v-if="captureError.section.securedMs || discardDuration"
+                  v-if="
+                    captureError.section?.securedMs || discardDuration || captureError.noTailToRetry
+                  "
                   class="capture-audio-status"
                 >
-                  <span v-if="captureError.section.securedMs" data-testid="secured-through">
+                  <span v-if="captureError.section?.securedMs" data-testid="secured-through">
                     Saved through {{ formatClock(captureError.section.securedMs).padStart(5, "0") }}
                   </span>
                   <span v-if="discardDuration">Unsaved tail: {{ discardDuration.status }}</span>
+                  <span v-else-if="captureError.noTailToRetry"
+                    >No unsaved audio available to retry</span
+                  >
                 </div>
               </div>
               <div class="capture-recovery-actions">
                 <button
-                  v-if="captureError.section.canUploadPending"
+                  v-if="
+                    snapshot.startProblem &&
+                    !snapshot.hasPendingWork &&
+                    recording.ownsCurrentSession.value
+                  "
+                  type="button"
+                  data-testid="start"
+                  data-mode="start"
+                  :disabled="!snapshot.canStart"
+                  @click="recording.start()"
+                >
+                  Retry
+                </button>
+                <button
+                  v-if="
+                    captureError.section?.canUploadPending && recording.ownsCurrentSession.value
+                  "
                   type="button"
                   @click="retryUpload"
                 >
@@ -213,14 +282,16 @@ watch(
                   @click="requestDiscard"
                 >
                   {{
-                    captureError.section.canAcceptIncomplete
+                    captureError.section?.canAcceptIncomplete
                       ? "Accept incomplete recording"
                       : "Discard unsaved tail"
                   }}
                 </button>
                 <button
                   v-if="
-                    captureError.section.canRetryCompletion || captureError.section.canRetryClose
+                    (captureError.section?.canRetryCompletion ||
+                      captureError.section?.canRetryClose) &&
+                    recording.ownsCurrentSession.value
                   "
                   type="button"
                   @click="retryFinalization"
@@ -246,33 +317,17 @@ watch(
                   <li
                     v-for="detail in captureError.details"
                     :key="detail"
-                    data-testid="problem-detail"
+                    :data-testid="snapshot.startProblem ? 'start-problem' : 'problem-detail'"
                   >
                     {{ detail }}
                   </li>
                 </ul>
               </details>
             </section>
-            <CaptureAlerts compact :represented-alert-ids="captureError?.alertIds" />
             <CaptureVisibilityWarnings />
             <AllowanceFeedback />
             <StorageStatus capture />
             <AllowanceStatus duration-only />
-          </template>
-          <template #recovery-actions>
-            <button
-              v-if="mayDiscard && !captureError"
-              type="button"
-              class="danger-action"
-              data-testid="discard-pending-audio"
-              @click="requestDiscard"
-            >
-              {{
-                section?.canAcceptIncomplete
-                  ? "Accept incomplete recording"
-                  : "Discard unsaved tail"
-              }}
-            </button>
           </template>
         </RecordingPanel>
       </div>

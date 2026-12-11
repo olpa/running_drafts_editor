@@ -1130,19 +1130,16 @@ describe("application", () => {
     await flushPromises();
 
     const dialog = root.querySelector<HTMLElement>('[role="dialog"]')!;
-    expect(root.querySelectorAll('[data-testid="capture-alerts"]')).toHaveLength(1);
+    expect(root.querySelectorAll('[data-testid="capture-error"]')).toHaveLength(1);
     expect(button(dialog, "Stop warning sound")).not.toBeNull();
-    expect(button(dialog, "Acknowledge")).not.toBeNull();
+    expect(button(dialog, "Stop alert sound")).not.toBeNull();
 
     button(dialog, "Stop warning sound")!.click();
     expect(application.alerts.soundMuted.value).toBe(true);
     expect(application.allowanceFeedback.active.value).toBe(false);
-    application.allowanceFeedback.play("storage");
-    await flushPromises();
-    button(dialog, "Acknowledge")!.click();
     await flushPromises();
     expect(application.allowanceFeedback.active.value).toBe(false);
-    expect(application.alerts.alerts.value).toEqual([]);
+    expect(application.alerts.alerts.value).toHaveLength(1);
   });
 
   it("shows separate visibility warnings and clears them when Capture closes", async () => {
@@ -1332,24 +1329,24 @@ it("stops a Capture alarm on Close and starts the next Capture without old alert
   const focused = document.activeElement;
   captures[0]!.options.onError(new Error("Microphone ended"));
   await flushPromises();
-  expect(testId(root, "capture-alerts")).not.toBeNull();
+  expect(testId(root, "capture-error")).not.toBeNull();
   expect(document.activeElement).toBe(focused);
   expect(starts).toBe(1);
-  expect(testId(root, "capture-alerts")).not.toBeNull();
+  expect(testId(root, "capture-error")).not.toBeNull();
   testId(root, "close-capture")!.click();
   await flushPromises();
   expect(application.alerts.alerts.value).toEqual([]);
   expect(stops).toBe(1);
   await application.router.push({ name: "projects" });
   await flushPromises();
-  expect(testId(root, "capture-alerts")).toBeNull();
+  expect(testId(root, "capture-error")).toBeNull();
   await openNewCapture(root);
   expect(application.recording.snapshot.value.capturing).toBe(true);
   expect(starts).toBe(1);
   expect(stops).toBe(1);
   await application.session.logout();
   await flushPromises();
-  expect(testId(root, "capture-alerts")).toBeNull();
+  expect(testId(root, "capture-error")).toBeNull();
   expect(stops).toBe(1);
 });
 
@@ -1394,8 +1391,8 @@ it("offers an explicit exit after Stop when the recorder never supplies a reques
   testId(root, "start")!.click();
   await flushPromises();
 
-  expect(testId(root, "capture-message")?.textContent).toContain(
-    "Some audio could not be collected",
+  expect(testId(root, "capture-error")?.textContent).toContain(
+    "The end of the recording couldn’t be saved.",
   );
   expect(testId(root, "secured-through")?.textContent).toContain("00:05");
   expect(button(root, "Retry saving")).toBeNull();
@@ -1414,7 +1411,9 @@ it("offers an explicit exit after Stop when the recorder never supplies a reques
 
     button(root, "Accept incomplete recording")!.click();
     await flushPromises();
-    expect(confirm).toHaveBeenLastCalledWith(expect.stringContaining("Secured audio will be kept"));
+    expect(confirm).toHaveBeenLastCalledWith(
+      expect.stringContaining("Audio already saved remains available."),
+    );
     expect(interrupt).toHaveBeenCalledTimes(1);
     expect(button(root, "Close")).not.toBeNull();
     button(root, "Close")!.click();

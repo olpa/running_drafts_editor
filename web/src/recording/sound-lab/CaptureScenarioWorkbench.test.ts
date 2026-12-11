@@ -183,8 +183,10 @@ describe("Capture scenario workbench", () => {
   });
 
   it.each([
-    ["finalization", "The browser couldn’t finish collecting audio."],
+    ["failure", "Recording stopped because the microphone became unavailable."],
+    ["finalization", "The end of the recording couldn’t be saved."],
     ["sealing", "The recording couldn’t be finalized."],
+    ["allowance-storage-rejection", "There isn’t enough storage to save the end of the recording."],
     ["allowance-duration-rejection", "Recording stopped at the duration limit."],
   ] as const)("shows one actionable error in the modal for %s", async (scenarioKind, title) => {
     vi.useFakeTimers();
@@ -211,6 +213,12 @@ describe("Capture scenario workbench", () => {
     await button("Stop alert sound")!.trigger("click");
     expect(stopSound).toHaveBeenCalledOnce();
     expect(modal.find('[data-testid="capture-error"]').exists()).toBe(true);
+    if (scenarioKind === "finalization") {
+      expect(error.text()).toContain("Close Capture to keep the saved audio.");
+      expect(error.text()).toContain("Saved through 00:05");
+      expect(error.text()).toContain("No unsaved audio available to retry");
+      expect(button("Retry saving")).toBeUndefined();
+    }
     if (scenarioKind === "sealing") {
       await button("Retry finalization")!.trigger("click");
       await flushPromises();

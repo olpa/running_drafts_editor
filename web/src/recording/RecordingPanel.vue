@@ -23,7 +23,6 @@ const mode = computed(() => {
 });
 const label = computed(() => {
   if (busyStarting.value) return "Starting…";
-  if (props.singleRun && snapshot.value.startProblem) return "Retry";
   return snapshot.value.sections.length ? "Start new recording" : "Start";
 });
 const message = computed(() => {
@@ -84,10 +83,7 @@ const secured = computed(() => section.value?.securedMs || 0);
           </button>
         </div>
         <button
-          v-if="
-            mode !== 'stop' &&
-            (!singleRun || !stopped || (snapshot.startProblem && !snapshot.hasPendingWork))
-          "
+          v-if="mode !== 'stop' && (!singleRun || (!stopped && !snapshot.startProblem))"
           type="button"
           data-testid="start"
           :data-mode="mode"
@@ -151,6 +147,7 @@ const secured = computed(() => section.value?.securedMs || 0);
     </div>
     <slot name="feedback" />
     <p
+      v-if="!singleRun"
       class="start-problem"
       data-testid="start-problem"
       role="status"
@@ -169,23 +166,20 @@ const secured = computed(() => section.value?.securedMs || 0);
       {{ recording.ownershipWarning.value }}
     </p>
     <div
+      v-if="!singleRun"
       class="section-deliveries"
       data-testid="sections"
       role="group"
       aria-label="Recording sections"
     >
       <SectionCard
-        v-for="recordedSection in snapshot.sections.filter(
-          ({ sectionId }) => sectionId !== errorSectionId,
-        )"
+        v-for="recordedSection in snapshot.sections"
         :key="recordedSection.sectionId"
-        :compact="singleRun"
         :section="recordedSection"
         @upload-pending="recording.uploadPendingAudio(recordedSection.sectionId)"
         @retry-close="recording.retryClose(recordedSection.sectionId)"
       />
     </div>
-    <slot name="recovery-actions" />
     <footer class="audio-feedback">
       <div class="cue-volume">
         <label for="cue-volume">Cue sound volume</label>

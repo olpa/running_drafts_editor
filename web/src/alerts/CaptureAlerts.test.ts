@@ -42,6 +42,7 @@ it("shows active Capture problems and acknowledges all of them", async () => {
         paused: false,
         deliveryNeedsAction: false,
         stoppedUnexpectedly: false,
+        stopReason: null,
         missingAudio: false,
         canAcceptIncomplete: false,
         finalizingCapture: false,

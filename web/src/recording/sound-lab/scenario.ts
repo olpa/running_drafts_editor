@@ -27,7 +27,6 @@ export type ScenarioKind =
   | "failure"
   | "finalization"
   | "sealing"
-  | "repeated"
   | "allowance-storage-warning"
   | "allowance-duration-warning"
   | "allowance-overlap"
@@ -339,7 +338,7 @@ export function createLabScenario(options: {
         );
         microphones.push(microphone);
         log("Microphone adapter: open Capture outcome simulated microphone");
-        if (name === "failure" || name === "repeated")
+        if (name === "failure")
           microphone.onStart = () => {
             scheduler.schedule(options.intervalMs + 500, () => microphone.fail());
           };

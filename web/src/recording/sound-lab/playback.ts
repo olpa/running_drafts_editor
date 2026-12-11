@@ -146,10 +146,6 @@ function stepsFor(scenario: LabScenario, name: ScenarioKind): { duration: number
       action(shortCapture, "user Stop", stop);
       duration = shortCapture + 800;
       break;
-    case "repeated":
-      action(interval + 900, "start a second Section", start);
-      duration = 2 * interval + 1600;
-      break;
     case "allowance-storage-warning":
     case "allowance-duration-warning":
     case "allowance-overlap":
