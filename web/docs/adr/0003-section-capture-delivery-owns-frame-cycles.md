@@ -293,7 +293,9 @@ unattended recording. A single alarm can sound even when several boxes are
 visible. It covers late audio uploads, unexpected stops, failures to collect
 final audio or finalize a recording, visibility warnings, and allowance
 warnings. A microphone permission or recorder setup failure before recording
-starts is an inline error.
+starts uses the same error box and raises no alarm. Before a start or startup
+retry, use the latest successful Account usage response to block recording
+when storage is full.
 
 Capture alerts retain their Section and kind, with a frame identity for an
 overdue upload. Repeated reports for an active identity do not restart the
@@ -310,17 +312,19 @@ Closing Capture stops the alarm and clears its warnings and alerts, including
 after automatic closure. The app shell still shows Account storage status.
 Closing or silencing Capture does not perform audio delivery or recovery.
 
-While retained work remains, the unrequested-stop alert says **Capture stopped.
-Check the recording Section for retained audio and recovery details.** After the
-Section has no pending work or visible recovery state, the same persistent alert
-says **Capture stopped unexpectedly. No audio remains pending.** Do not derive a
-fixed loss estimate from the Transport frame cadence: the same alert also covers
-backend-enforced stops whose retained-audio outcome is reported by the Section
-workflow.
+The Capture error box shows the outcome, next action, saved timestamp, and
+unsaved-tail duration when known. Details holds diagnostics. The error appears
+above any separate Account storage status. The Section workflow supplies the
+retained audio duration. Transport frame cadence does not establish an audio
+loss estimate.
 
 The browser sound adapter uses one looping WebAudio source rather than repeated
-JavaScript timers or visibility checks. Playback failure remains visible. Do
-not add production enable-sound, playback-retry, sound-selection, rating, or
+JavaScript timers or visibility checks. It reports when the alarm becomes
+unavailable and when playback resumes. Capture error, allowance, and visibility
+boxes show unavailable playback. When a delayed upload is the only warning,
+the upload-delay message stays visible and a separate playback-unavailable
+notice is intentionally deferred. Do not add production enable-sound,
+playback-retry, sound-selection, rating, or
 persistent override controls. The recording widget's transient master **Cue
 volume** is the single production exception: it changes all active and future
 Capture cues and the alarm through one shared output-gain and peak-protection

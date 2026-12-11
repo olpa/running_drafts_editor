@@ -1,5 +1,5 @@
-import { computed, inject, readonly, shallowRef, type InjectionKey, type Ref } from "vue";
-import type { ProblemSound } from "./capture-alerts.ts";
+import { computed, inject, shallowRef, type InjectionKey, type Ref } from "vue";
+import type { AlarmAvailability, ProblemSound } from "./capture-alerts.ts";
 import { browserScheduler, type Scheduler } from "../recording/frame-timing.ts";
 
 export type AllowanceDimension = "storage" | "duration";
@@ -15,12 +15,11 @@ export interface AllowanceFeedback {
 /** Bounded warning playback; it is not an acknowledgement-governed Capture alert. */
 export function createAllowanceFeedback(
   sound: ProblemSound & {
-    loopAllowanceWarning?: (onUnavailable: () => void) => () => void;
+    loopAllowanceWarning?: (onAvailabilityChange: AlarmAvailability) => () => void;
   },
   scheduler: Scheduler = browserScheduler,
 ): AllowanceFeedback {
-  const activeDimensions = shallowRef<ReadonlySet<AllowanceDimension>>(new Set());
-  const soundUnavailable = shallowRef(false);
+  const activeDimensions = shallowRef<ReadonlyMap<AllowanceDimension, boolean>>(new Map());
   const stops = new Map<AllowanceDimension, () => void>();
   const timers = new Map<AllowanceDimension, () => void>();
   let generation = 0;
@@ -35,36 +34,42 @@ export function createAllowanceFeedback(
       // Sound cleanup never changes warning state.
     }
     stops.delete(dimension);
-    const next = new Set(activeDimensions.value);
+    const next = new Map(activeDimensions.value);
     next.delete(dimension);
     activeDimensions.value = next;
-    if (next.size === 0) soundUnavailable.value = false;
   }
 
   function silence(): void {
     generation++;
-    for (const dimension of [...activeDimensions.value]) finish(dimension);
+    for (const dimension of [...activeDimensions.value.keys()]) finish(dimension);
   }
 
   return {
     active: computed(() => activeDimensions.value.size > 0),
-    soundUnavailable: readonly(soundUnavailable),
+    soundUnavailable: computed(
+      () =>
+        activeDimensions.value.size > 0 &&
+        ![...activeDimensions.value.values()].some((available) => available),
+    ),
     play(dimension) {
       if (disposed || activeDimensions.value.has(dimension)) return;
       const current = generation;
-      activeDimensions.value = new Set([...activeDimensions.value, dimension]);
+      function setAvailable(available: boolean): void {
+        activeDimensions.value = new Map(activeDimensions.value).set(dimension, available);
+      }
+      setAvailable(true);
       try {
         const loop = sound.loopAllowanceWarning?.bind(sound) ?? sound.loopProblem.bind(sound);
         stops.set(
           dimension,
-          loop(() => {
+          loop((available) => {
             if (!disposed && current === generation && activeDimensions.value.has(dimension)) {
-              soundUnavailable.value = true;
+              setAvailable(available);
             }
           }),
         );
       } catch {
-        soundUnavailable.value = true;
+        setAvailable(false);
       }
       timers.set(
         dimension,

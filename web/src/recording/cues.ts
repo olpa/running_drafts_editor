@@ -1,4 +1,4 @@
-import type { ProblemSound } from "../alerts/capture-alerts.ts";
+import type { AlarmAvailability, ProblemSound } from "../alerts/capture-alerts.ts";
 import {
   normalizeSound,
   productionSounds,
@@ -14,7 +14,7 @@ export type SoundAssignments = Readonly<Record<FeedbackRole, SoundDefinition>>;
 export const productionSoundAssignments: SoundAssignments = productionSounds;
 
 interface AlarmLoop {
-  readonly listeners: Set<() => void>;
+  readonly listeners: Set<AlarmAvailability>;
   stop(): void;
 }
 
@@ -86,27 +86,28 @@ export class CuePlayer implements Cues {
   }
 
   /** Each active condition shares this loop until all requests have ended. */
-  loopProblem(onUnavailable: () => void): () => void {
-    return this.requestAlarm(onUnavailable);
+  loopProblem(onAvailabilityChange: AlarmAvailability): () => void {
+    return this.requestAlarm(onAvailabilityChange);
   }
 
-  loopAllowanceWarning(onUnavailable: () => void): () => void {
-    return this.requestAlarm(onUnavailable);
+  loopAllowanceWarning(onAvailabilityChange: AlarmAvailability): () => void {
+    return this.requestAlarm(onAvailabilityChange);
   }
 
-  loopVisibilityWarning(): () => void {
-    return this.requestAlarm(() => {});
+  loopVisibilityWarning(onAvailabilityChange: AlarmAvailability = () => {}): () => void {
+    return this.requestAlarm(onAvailabilityChange);
   }
 
-  private requestAlarm(onUnavailable: () => void): () => void {
+  private requestAlarm(onAvailabilityChange: AlarmAvailability): () => void {
     const context = this.context;
-    if (!context || context.state !== "running") {
-      onUnavailable();
+    if (!context || (!this.alarm && context.state !== "running")) {
+      onAvailabilityChange(false);
       return () => {};
     }
     const alarm = this.alarm ?? this.startAlarm(context);
-    const listener = () => onUnavailable();
+    const listener: AlarmAvailability = (available) => onAvailabilityChange(available);
     alarm.listeners.add(listener);
+    listener(context.state === "running");
     return () => {
       if (alarm.listeners.delete(listener) && alarm.listeners.size === 0) alarm.stop();
     };
@@ -114,9 +115,10 @@ export class CuePlayer implements Cues {
 
   private startAlarm(context: AudioContext): AlarmLoop {
     const stop = this.start(this.definitions.problem, true, "problem");
-    const listeners = new Set<() => void>();
+    const listeners = new Set<AlarmAvailability>();
     const stateChanged = () => {
-      if (context.state !== "running") for (const listener of listeners) listener();
+      const available = context.state === "running";
+      for (const listener of listeners) listener(available);
     };
     const alarm = {
       listeners,
@@ -219,8 +221,8 @@ export interface Cues extends ProblemSound {
   setVolume(percent: number): void;
   play(cue: Cue): void;
   stopHealthyHeartbeat?(): void;
-  loopAllowanceWarning?(onUnavailable: () => void): () => void;
-  loopVisibilityWarning?(): () => void;
+  loopAllowanceWarning?(onAvailabilityChange: AlarmAvailability): () => void;
+  loopVisibilityWarning?(onAvailabilityChange: AlarmAvailability): () => void;
   dispose(): void;
 }
 

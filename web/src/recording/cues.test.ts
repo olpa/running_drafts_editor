@@ -112,7 +112,7 @@ describe("production sound feedback", () => {
     expect(context.sources.slice(0, 3).every((source) => !source.loop)).toBe(true);
     expect(context.sources[3]!.loop).toBe(true);
     expect(context.sources[3]!.buffer?.length).toBe(9440);
-    expect(unavailable).not.toHaveBeenCalled();
+    expect(unavailable.mock.calls).toEqual([[true], [true]]);
 
     stop();
     stop();
@@ -208,10 +208,11 @@ describe("production sound feedback", () => {
     expect(context.sources[0]?.stop).toHaveBeenCalledOnce();
   });
 
-  it("reports unavailable Problem audio and ignores late state changes after stop", async () => {
-    const unavailable = vi.fn();
-    new CuePlayer().loopProblem(unavailable)();
-    expect(unavailable).toHaveBeenCalledOnce();
+  it("reports suspension and recovery to every alarm request", async () => {
+    const availability = vi.fn();
+    new CuePlayer().loopProblem(availability)();
+    expect(availability.mock.calls).toEqual([[false]]);
+    availability.mockClear();
 
     const context = new Audio();
     vi.stubGlobal("AudioContext", function () {
@@ -219,13 +220,22 @@ describe("production sound feedback", () => {
     });
     const player = new CuePlayer();
     await player.prepare();
-    const stop = player.loopProblem(unavailable);
+    const stop = player.loopProblem(availability);
     context.state = "suspended";
     context.dispatchEvent(new Event("statechange"));
-    expect(unavailable).toHaveBeenCalledTimes(2);
-    stop();
+    const visibilityAvailability = vi.fn();
+    const stopVisibility = player.loopVisibilityWarning(visibilityAvailability);
+    expect(visibilityAvailability.mock.calls).toEqual([[false]]);
+    context.state = "running";
     context.dispatchEvent(new Event("statechange"));
-    expect(unavailable).toHaveBeenCalledTimes(2);
+    expect(availability.mock.calls).toEqual([[true], [false], [true]]);
+    expect(visibilityAvailability.mock.calls).toEqual([[false], [true]]);
+    expect(context.sources).toHaveLength(1);
+    stop();
+    stopVisibility();
+    context.dispatchEvent(new Event("statechange"));
+    expect(availability).toHaveBeenCalledTimes(3);
+    expect(visibilityAvailability).toHaveBeenCalledTimes(2);
     player.dispose();
   });
 });

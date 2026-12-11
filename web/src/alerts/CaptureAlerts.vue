@@ -24,8 +24,11 @@ const otherAlerts = computed(() =>
   captureAlerts.alerts.value.filter((alert) => alert.kind !== "transport-frame-overdue"),
 );
 const delayOnly = computed(() => props.compact && !otherAlerts.value.length);
+// The upload-delay message stays visible in RecordingPanel if the alarm cannot
+// play. A separate playback-unavailable notice for this delay-only case is
+// intentionally deferred.
 const canSilenceDelay = computed(
-  () => captureAlerts.soundActive.value && recording.cueVolumePercent.value > 0,
+  () => recording.alarmActive.value && recording.cueVolumePercent.value > 0,
 );
 const delayDetails = computed(() => {
   const overdue = overdueAlerts.value;
@@ -91,7 +94,7 @@ function message(alert: CaptureAlert): string {
           {{ message(alert) }}
         </li>
       </ul>
-      <span v-if="captureAlerts.soundUnavailable.value">Problem sound is unavailable.</span>
+      <span v-if="recording.alarmUnavailable.value">Alarm sound is unavailable.</span>
     </div>
     <p v-if="!compact && delayDetails" data-testid="delay-details" aria-live="off">
       {{ delayDetails }}

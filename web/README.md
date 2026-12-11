@@ -250,17 +250,16 @@ with the page-lifetime Capture module and is not persisted across application
 reloads.
 
 - Capture starting plays the existing rising start cue. Failure before Capture
-  begins shows a local error and raises no Capture alert.
+  begins uses the Capture error box without sounding the alarm.
 - Each frame secured while its Section is actively capturing plays **Triangle
   cadence** immediately. Older stopped Sections and final partial frames
   do not play healthy heartbeats.
 - Each frame still unsecured at its deadline raises an identified Capture alert.
-  The Capture modal consolidates active overdue frames into **Saving audio is
-  delayed. Capture continues.** and prints the pending piece count and oldest
-  current delay beneath it. The initial warning is announced; routine detail
-  updates stay silent. Securing a frame clears its matching alert, even for a
-  final frame or an older stopped Section. Independent alert identities remain
-  internal and do not create duplicate Section delay lines.
+  The Capture modal consolidates active overdue frames into **Upload delayed.
+  Retrying.** The initial warning is announced, while routine detail updates
+  stay silent. Securing a frame clears its matching alert, even for a final
+  frame or an older stopped Section. Independent alert identities remain
+  internal.
 - User-requested stop is silent. **Four-note triangle cadence** plays after the
   backend confirms Audio Asset sealing only when that Section has no unresolved
   Capture integrity failure. Acknowledgement does not turn a problematic stop
@@ -274,6 +273,9 @@ reloads.
 - Closing Capture stops the alarm and clears its warnings and alerts. Account
   storage status remains available outside Capture.
 - If Problem playback is blocked or fails, Capture feedback remains visible.
+  The delay-only warning shows the upload state. See
+  [ADR 0003](docs/adr/0003-section-capture-delivery-owns-frame-cycles.md#capture-alarm)
+  for alarm availability behavior.
 
 One-shot cues from another Section can overlap with the Problem loop. Completion
 does not play when its own Section still needs attention. The loop uses one WebAudio

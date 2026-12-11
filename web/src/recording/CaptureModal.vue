@@ -49,7 +49,9 @@ const captureError = computed(() => {
     return {
       section: undefined,
       title: "Recording couldn’t start.",
-      guidance: "Check Details, then retry.",
+      guidance: recording.storageFull.value
+        ? "Free up storage before trying again."
+        : "Check Details, then retry.",
       details: [startProblem],
       noTailToRetry: false,
       alertIds,
@@ -232,7 +234,7 @@ watch(
                 <p v-if="captureError.guidance">
                   {{ captureError.guidance }}
                 </p>
-                <p v-if="alerts.soundUnavailable.value">Alarm sound is unavailable.</p>
+                <p v-if="recording.alarmUnavailable.value">Alarm sound is unavailable.</p>
                 <div
                   v-if="
                     captureError.section?.securedMs || discardDuration || captureError.noTailToRetry
@@ -258,7 +260,7 @@ watch(
                   type="button"
                   data-testid="start"
                   data-mode="start"
-                  :disabled="!snapshot.canStart"
+                  :disabled="!snapshot.canStart || recording.storageFull.value"
                   @click="recording.start()"
                 >
                   Retry
@@ -297,7 +299,7 @@ watch(
                   Retry finalization
                 </button>
                 <button
-                  v-if="alerts.soundActive.value && recording.cueVolumePercent.value > 0"
+                  v-if="recording.alarmActive.value && recording.cueVolumePercent.value > 0"
                   type="button"
                   @click="recording.silenceAlarm()"
                 >

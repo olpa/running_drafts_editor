@@ -49,7 +49,12 @@ const message = computed(() => {
 });
 const disabled = computed(() => {
   if (idle.value) return true;
-  return busyStarting.value || !snapshot.value.canStart || !recording.ownsCurrentSession.value;
+  return (
+    busyStarting.value ||
+    !snapshot.value.canStart ||
+    recording.storageFull.value ||
+    !recording.ownsCurrentSession.value
+  );
 });
 const title = computed(() => snapshot.value.project?.title ?? "New Project");
 const microphoneLevel = computed(() => snapshot.value.microphoneLevel);

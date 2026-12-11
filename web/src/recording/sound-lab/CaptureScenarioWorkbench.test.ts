@@ -106,6 +106,7 @@ describe("Capture scenario workbench", () => {
   });
 
   it("shows both warning dimensions and keeps only the sound action interactive", async () => {
+    vi.spyOn(CuePlayer.prototype, "loopAllowanceWarning").mockReturnValue(() => {});
     const wrapper = await play("allowance-overlap");
 
     expect(wrapper.get('[data-testid="storage-warning"]').text()).toContain("remains");
@@ -239,6 +240,7 @@ describe("Capture scenario workbench", () => {
   it("keeps the warning-sound action inside the Storybook modal experience", async () => {
     vi.useFakeTimers();
     vi.stubGlobal("AudioContext", Audio);
+    vi.spyOn(CuePlayer.prototype, "loopAllowanceWarning").mockReturnValue(() => {});
     const wrapper = mount(CaptureScenarioWorkbench, {
       attachTo: document.body,
       props: { scenarioKind: "allowance-overlap", reviewMode: "experience", ...common },

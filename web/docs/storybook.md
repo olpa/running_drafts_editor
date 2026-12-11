@@ -104,6 +104,16 @@ visible; they do not perform recovery.
 
 ### Reproducible allowance review
 
+Open **Capture → Recording confidence → Storage Soft Limit To Hard Stop**.
+Choose **Record**, **Allow microphone**, and **Capture a sentence**. Use
+**Capture until the soft limit** to inspect the browser estimate, then use
+**Fill storage and send the next upload** to see the Capture error above
+the Account storage status. Choose **Stop alert sound** to silence the
+alarm while keeping both boxes. To recover the unsaved tail, choose **Free up
+simulated storage**, **Retry saving**, **Advance delivery**, and **Confirm
+sealing**. **Discard unsaved tail** opens a confirmation that explains which
+audio remains saved.
+
 Open **Capture → Allowances → Backend Storage Rejection** and activate **Play
 scenario** in Workbench view. Inspect the healthy frame, warning frame, backend
 rejection, retained pending audio, safe Section error, and Capture alarm.

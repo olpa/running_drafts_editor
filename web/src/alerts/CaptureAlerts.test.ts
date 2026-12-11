@@ -11,10 +11,10 @@ import CaptureAlertsView from "./CaptureAlerts.vue";
 import { captureAlertId, captureAlertsKey, createCaptureAlerts } from "./capture-alerts.ts";
 
 it("shows active Capture problems and acknowledges all of them", async () => {
-  let unavailable = () => {};
+  let setAvailable: (available: boolean) => void = () => {};
   const alerts = createCaptureAlerts({
-    loopProblem(onUnavailable) {
-      unavailable = onUnavailable;
+    loopProblem(onAvailabilityChange) {
+      setAvailable = onAvailabilityChange;
       return () => {};
     },
   });
@@ -71,7 +71,12 @@ it("shows active Capture problems and acknowledges all of them", async () => {
       },
     ],
   });
-  const recording = { snapshot, silenceAlarm: alerts.muteSound } as ApplicationCapture;
+  const recording = {
+    snapshot,
+    alarmActive: alerts.soundActive,
+    alarmUnavailable: alerts.soundUnavailable,
+    silenceAlarm: alerts.muteSound,
+  } as ApplicationCapture;
   const wrapper = mount(CaptureAlertsView, {
     global: {
       provide: {
@@ -94,7 +99,7 @@ it("shows active Capture problems and acknowledges all of them", async () => {
     elapsedSeconds: 2,
   });
   alerts.raise({ kind: "unrequested-capture-stop", sectionId: "section-one" });
-  unavailable();
+  setAvailable(false);
   await nextTick();
 
   expect(wrapper.get("[role=alert]").text()).toContain(
@@ -108,7 +113,7 @@ it("shows active Capture problems and acknowledges all of them", async () => {
   expect(wrapper.get("[role=alert]").text()).toContain(
     "Capture stopped. Check the recording Section for retained audio and recovery details.",
   );
-  expect(wrapper.text()).toContain("Problem sound is unavailable.");
+  expect(wrapper.text()).toContain("Alarm sound is unavailable.");
   expect(wrapper.get("button").text()).toBe("Acknowledge");
   expect(wrapper.find("[autofocus]").exists()).toBe(false);
   expect(await axe(wrapper.element as HTMLElement)).toHaveNoViolations();

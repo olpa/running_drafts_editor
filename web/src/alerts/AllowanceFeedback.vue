@@ -9,8 +9,14 @@ const recording = useApplicationCapture();
 <template>
   <div v-if="feedback.active.value" class="allowance-feedback" role="status">
     <span>Capture allowance warning.</span>
-    <span v-if="feedback.soundUnavailable.value"> Warning sound is unavailable.</span>
-    <button type="button" @click="recording.silenceAlarm()">Stop warning sound</button>
+    <span v-if="recording.alarmUnavailable.value">Alarm sound is unavailable.</span>
+    <button
+      v-if="recording.alarmActive.value && recording.cueVolumePercent.value > 0"
+      type="button"
+      @click="recording.silenceAlarm()"
+    >
+      Stop warning sound
+    </button>
   </div>
 </template>
 

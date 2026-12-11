@@ -20,6 +20,11 @@ without reading Projects. Browser history restoration waits for the routed
 Project content before applying a saved scroll position. Navigation never
 creates, binds, disposes, or restores Capture state.
 
+If the Application Session ends while Capture still holds unsaved work, keep
+the modal and its audio in the current tab. Retry requires the original
+Account. Sign-in and a Session recheck from inside the modal are intentionally
+deferred. The modal still offers discard and confirmation.
+
 ## Considered alternatives
 
 - A `/record` route would give transient Capture a durable-looking address and

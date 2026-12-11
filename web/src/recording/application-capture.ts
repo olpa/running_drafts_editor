@@ -5,7 +5,7 @@ import type { CaptureAlerts } from "../alerts/capture-alerts.ts";
 import { createCaptureFeedback, type CaptureVisibilityWarning } from "./capture-feedback.ts";
 import type { Cues } from "./cues.ts";
 import type { AllowanceFeedback } from "../alerts/allowance-feedback.ts";
-import type { Usage } from "../usage/usage.ts";
+import { storageLevel, type Usage } from "../usage/usage.ts";
 import type { UsageSnapshot } from "../usage/gateway.ts";
 import type { SectionEvent } from "./section-events.ts";
 import {
@@ -78,6 +78,9 @@ export interface ApplicationCapture {
   /** The signed-in Account owns the recorder in memory. */
   readonly ownsCurrentSession: Readonly<Ref<boolean>>;
   readonly focused: Readonly<Ref<boolean>>;
+  readonly storageFull: Readonly<Ref<boolean>>;
+  readonly alarmActive: Readonly<Ref<boolean>>;
+  readonly alarmUnavailable: Readonly<Ref<boolean>>;
   readonly allowanceWarnings: Readonly<Ref<AllowanceWarningView>>;
   readonly cueVolumePercent: Readonly<Ref<number>>;
   readonly visibilityWarnings: Readonly<Ref<readonly CaptureVisibilityWarning[]>>;
@@ -110,6 +113,20 @@ export interface ApplicationCapture {
 export function createApplicationCapture(options: ApplicationCaptureOptions): ApplicationCapture {
   const { config, environment, cues } = options;
   const feedback = createCaptureFeedback(cues, options.alerts);
+  const allowanceFeedback = options.allowanceFeedback;
+  const alarmActive = computed(
+    () =>
+      options.alerts.soundActive.value ||
+      feedback.visibilitySound.value === "playing" ||
+      (!!allowanceFeedback?.active.value && !allowanceFeedback.soundUnavailable.value),
+  );
+  const alarmUnavailable = computed(
+    () =>
+      !alarmActive.value &&
+      (options.alerts.soundUnavailable.value ||
+        feedback.visibilitySound.value === "unavailable" ||
+        !!allowanceFeedback?.soundUnavailable.value),
+  );
   function silenceAlarm(): void {
     feedback.silenceVisibilitySound();
     options.allowanceFeedback?.silence();
@@ -133,6 +150,7 @@ export function createApplicationCapture(options: ApplicationCaptureOptions): Ap
   let targetProjectId = options.projectId;
 
   const snapshot = computed(() => recorder.value?.snapshot.value ?? IDLE_SNAPSHOT);
+  const storageFull = computed(() => storageLevel(options.usage?.snapshot.value) === "full");
   const hasRecorder = computed(() => recorder.value !== null);
   const hasRetainedWork = computed(() => snapshot.value.hasPendingWork);
   const hasUnsecuredAudio = computed(() => snapshot.value.hasUnsecuredAudio);
@@ -269,7 +287,13 @@ export function createApplicationCapture(options: ApplicationCaptureOptions): Ap
   }
 
   function start(): void {
-    if (!snapshot.value.canStart || !options.authorizeStart() || !ownsCurrentSession.value) return;
+    if (
+      !snapshot.value.canStart ||
+      storageFull.value ||
+      !options.authorizeStart() ||
+      !ownsCurrentSession.value
+    )
+      return;
     cues.prepare();
     void options.usage?.refresh();
     void recorder.value?.start();
@@ -290,6 +314,9 @@ export function createApplicationCapture(options: ApplicationCaptureOptions): Ap
     hasUnsecuredAudio,
     ownsCurrentSession,
     focused,
+    storageFull,
+    alarmActive,
+    alarmUnavailable,
     allowanceWarnings,
     cueVolumePercent,
     visibilityWarnings: feedback.visibilityWarnings,

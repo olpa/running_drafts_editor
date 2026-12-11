@@ -31,8 +31,10 @@ export function captureAlertId(alert: CaptureAlertIdentity): CaptureAlertId {
   ]) as CaptureAlertId;
 }
 
+export type AlarmAvailability = (available: boolean) => void;
+
 export interface ProblemSound {
-  loopProblem(onUnavailable: () => void): () => void;
+  loopProblem(onAvailabilityChange: AlarmAvailability): () => void;
 }
 
 export interface CaptureAlerts {
@@ -71,9 +73,9 @@ export function createCaptureAlerts(sound: ProblemSound): CaptureAlerts {
     soundMuted.value = false;
     soundUnavailable.value = false;
     try {
-      stopSound = sound.loopProblem(() => {
+      stopSound = sound.loopProblem((available) => {
         if (!disposed && alerts.value.length > 0 && current === generation) {
-          soundUnavailable.value = true;
+          soundUnavailable.value = !available;
         }
       });
     } catch {

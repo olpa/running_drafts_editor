@@ -1144,12 +1144,17 @@ describe("application", () => {
 
   it("shows separate visibility warnings and clears them when Capture closes", async () => {
     const stopAlarm = vi.fn();
+    let setVisibilityAvailable: (available: boolean) => void = () => {};
     const { application, root, captures } = mountApplication({
       cues: {
         prepare() {},
         setVolume() {},
         play() {},
         loopProblem: () => stopAlarm,
+        loopVisibilityWarning(onAvailabilityChange) {
+          setVisibilityAvailable = onAvailabilityChange;
+          return () => {};
+        },
         dispose() {},
       },
     });
@@ -1167,6 +1172,12 @@ describe("application", () => {
     const warnings = dialog.querySelectorAll<HTMLElement>(selector);
     expect(warnings).toHaveLength(2);
     expect(warnings[0]?.textContent).toContain("Some speech may be missing from");
+    setVisibilityAvailable(false);
+    await flushPromises();
+    expect(dialog.textContent).toContain("Alarm sound is unavailable.");
+    setVisibilityAvailable(true);
+    await flushPromises();
+    expect(dialog.textContent).not.toContain("Alarm sound is unavailable.");
     button(warnings[0]!, "Acknowledge")!.click();
     await flushPromises();
     expect(dialog.querySelectorAll(selector)).toHaveLength(1);
@@ -1448,14 +1459,55 @@ it("keeps a failed seal open until a manual retry succeeds and Close is pressed"
   expect(testId(root, "capture-modal")).toBeNull();
 });
 
+it("blocks startup Retry when the latest usage response is full", async () => {
+  let usedBytes = 0;
+  const { root, application, recordingGateway } = mountApplication({
+    usageGateway: {
+      async current(): Promise<UsageSnapshot> {
+        return {
+          plan: "free",
+          audioStorage: { usedBytes, grantedBytes: 0, warningAtBytes: 80, limitBytes: 100 },
+          audioAssetDuration: { grantedMs: 0, warningAtMs: 1000, limitMs: 2000 },
+        };
+      },
+    },
+  });
+  await flushPromises();
+  const createProject = vi
+    .spyOn(recordingGateway, "createProject")
+    .mockRejectedValueOnce(new Error("Project creation failed"));
+  usedBytes = 100;
+  await openNewCapture(root);
+
+  const error = testId(root, "capture-error")!;
+  expect(error.textContent).toContain("Free up storage before trying again.");
+  expect(button(error, "Retry")?.disabled).toBe(true);
+  application.recording.start();
+  await flushPromises();
+  expect(createProject).toHaveBeenCalledOnce();
+
+  usedBytes = 0;
+  await application.usage.refresh();
+  await flushPromises();
+  expect(button(error, "Retry")?.disabled).toBe(false);
+  button(error, "Retry")!.click();
+  await flushPromises();
+  expect(createProject).toHaveBeenCalledTimes(2);
+  expect(application.recording.snapshot.value.capturing).toBe(true);
+});
+
 it("can silence an overdue-upload alarm after a saving retry fails", async () => {
   const stopAlarm = vi.fn();
+  let setAvailable: (available: boolean) => void = () => {};
   const { root, application, captures, recordingGateway } = mountApplication({
     cues: {
       prepare() {},
       setVolume() {},
       play() {},
-      loopProblem: () => stopAlarm,
+      loopProblem(onAvailabilityChange) {
+        setAvailable = onAvailabilityChange;
+        return stopAlarm;
+      },
       dispose() {},
     },
   });
@@ -1491,6 +1543,13 @@ it("can silence an overdue-upload alarm after a saving retry fails", async () =>
     "transport-frame-overdue",
   ]);
   expect(testId(root, "capture-delay")).toBeNull();
+  setAvailable(false);
+  await flushPromises();
+  expect(error.textContent).toContain("Alarm sound is unavailable.");
+  expect(button(error, "Stop alert sound")).toBeNull();
+  setAvailable(true);
+  await flushPromises();
+  expect(error.textContent).not.toContain("Alarm sound is unavailable.");
   stopAlarm.mockClear();
   button(error, "Stop alert sound")!.click();
   await flushPromises();

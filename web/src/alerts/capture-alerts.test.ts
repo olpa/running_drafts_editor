@@ -34,10 +34,10 @@ it("plays one Problem loop while independently identified Capture alerts remain"
 
 it("acknowledges without ID history and ignores late audio failure after cleanup", () => {
   const stops: ReturnType<typeof vi.fn>[] = [];
-  const unavailable: (() => void)[] = [];
+  const setAvailable: ((available: boolean) => void)[] = [];
   const alerts = createCaptureAlerts({
-    loopProblem(onUnavailable) {
-      unavailable.push(onUnavailable);
+    loopProblem(onAvailabilityChange) {
+      setAvailable.push(onAvailabilityChange);
       const stop = vi.fn();
       stops.push(stop);
       return stop;
@@ -47,7 +47,7 @@ it("acknowledges without ID history and ignores late audio failure after cleanup
 
   alerts.raise(alert);
   alerts.acknowledgeAll();
-  unavailable[0]!();
+  setAvailable[0]!(false);
   expect(alerts.alerts.value).toEqual([]);
   expect(alerts.soundUnavailable.value).toBe(false);
   expect(stops[0]).toHaveBeenCalledOnce();
@@ -56,7 +56,7 @@ it("acknowledges without ID history and ignores late audio failure after cleanup
   expect(alerts.alerts.value).toEqual([alert]);
   expect(stops).toHaveLength(2);
   alerts.dispose();
-  unavailable[1]!();
+  setAvailable[1]!(false);
   expect(alerts.alerts.value).toEqual([alert]);
   expect(alerts.soundUnavailable.value).toBe(false);
   expect(stops[1]).toHaveBeenCalledOnce();
