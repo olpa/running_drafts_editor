@@ -38,15 +38,18 @@ export interface ProblemSound {
 export interface CaptureAlerts {
   readonly alerts: Readonly<Ref<readonly CaptureAlert[]>>;
   readonly soundUnavailable: Readonly<Ref<boolean>>;
+  readonly soundMuted: Readonly<Ref<boolean>>;
   raise(alert: CaptureAlert): void;
   resolve(id: CaptureAlertId): void;
   acknowledgeAll(): void;
+  muteSound(): void;
   dispose(): void;
 }
 
 export function createCaptureAlerts(sound: ProblemSound): CaptureAlerts {
   const alerts = shallowRef<readonly CaptureAlert[]>([]);
   const soundUnavailable = shallowRef(false);
+  const soundMuted = shallowRef(false);
   let stopSound: (() => void) | null = null;
   let generation = 0;
   let disposed = false;
@@ -64,6 +67,7 @@ export function createCaptureAlerts(sound: ProblemSound): CaptureAlerts {
 
   function start(): void {
     const current = ++generation;
+    soundMuted.value = false;
     soundUnavailable.value = false;
     try {
       stopSound = sound.loopProblem(() => {
@@ -79,17 +83,19 @@ export function createCaptureAlerts(sound: ProblemSound): CaptureAlerts {
   function clear(): void {
     alerts.value = [];
     soundUnavailable.value = false;
+    soundMuted.value = false;
     stop();
   }
 
   return {
     alerts: readonly(alerts),
     soundUnavailable: readonly(soundUnavailable),
+    soundMuted: readonly(soundMuted),
     raise(alert) {
       if (disposed) return;
       const id = captureAlertId(alert);
       if (alerts.value.some((active) => captureAlertId(active) === id)) return;
-      const startSound = alerts.value.length === 0;
+      const startSound = alerts.value.length === 0 || soundMuted.value;
       alerts.value = [...alerts.value, alert];
       if (startSound) start();
     },
@@ -100,10 +106,16 @@ export function createCaptureAlerts(sound: ProblemSound): CaptureAlerts {
       alerts.value = remaining;
       if (remaining.length === 0) {
         soundUnavailable.value = false;
+        soundMuted.value = false;
         stop();
       }
     },
     acknowledgeAll: clear,
+    muteSound() {
+      if (disposed || !stopSound || soundMuted.value) return;
+      soundMuted.value = true;
+      stop();
+    },
     dispose() {
       disposed = true;
       stop();

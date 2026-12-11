@@ -230,7 +230,7 @@ the current frame: two requested unsecured frames plus the final partial frame. 
 as unsecured frames, just like stalled HTTP requests. If
 delivery stays blocked, capture stops at the current boundary. New automatic
 attempts for that Section stop, while existing attempts may finish. Per-Section
-**Retry upload of unsaved audio** actions retry retained bytes without restarting capture.
+**Retry saving** actions retry retained bytes without restarting capture.
 A new recorder run can create and upload another Section concurrently. Leaving
 with captured or pending audio warns; reload recovery is not implemented.
 Any frame-upload HTTP `409`, unsafe oversize response, or privacy-preserving

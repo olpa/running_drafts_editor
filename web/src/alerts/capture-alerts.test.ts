@@ -74,3 +74,24 @@ it("keeps alerts visible when Problem playback cannot start", () => {
   expect(alerts.alerts.value).toHaveLength(1);
   expect(alerts.soundUnavailable.value).toBe(true);
 });
+
+it("silences the loop while retaining alerts and lets a new alert sound", () => {
+  const stop = vi.fn();
+  const loopProblem = vi.fn(() => stop);
+  const alerts = createCaptureAlerts({ loopProblem });
+  const first = { kind: "unrequested-capture-stop" as const, sectionId: "section-one" };
+  const next = { kind: "audio-asset-sealing-failed" as const, sectionId: "section-one" };
+
+  alerts.raise(first);
+  alerts.muteSound();
+  alerts.raise(first);
+  expect(alerts.alerts.value).toEqual([first]);
+  expect(alerts.soundMuted.value).toBe(true);
+  expect(stop).toHaveBeenCalledOnce();
+  expect(loopProblem).toHaveBeenCalledOnce();
+
+  alerts.raise(next);
+  expect(alerts.alerts.value).toEqual([first, next]);
+  expect(alerts.soundMuted.value).toBe(false);
+  expect(loopProblem).toHaveBeenCalledTimes(2);
+});

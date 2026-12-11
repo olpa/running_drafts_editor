@@ -56,7 +56,8 @@ export interface SectionSnapshot {
   readonly canRetryCompletion: boolean;
   readonly problem: string;
   readonly diagnosticDetails: readonly string[];
-  readonly storageRejected: boolean;
+  readonly allowanceRejection: "storage" | "duration" | null;
+  readonly captureFinalizationProblem: string;
   readonly canUploadPending: boolean;
   readonly closeProblem: string;
   readonly canRetryClose: boolean;

@@ -27,9 +27,9 @@ export const RecorderFailure: Story = {
 export const CaptureFinalizationFailure: Story = {
   args: {
     scenarioKind: "finalization",
-    initial: "User Stop will fail while collecting final captured audio.",
-    play: "Starts Capture and arranges failure during finalization.",
-    inspect: "The finalization error and Capture alert remain visible.",
+    initial: "The first upload succeeds before the browser fails to collect the end.",
+    play: "Saves one upload, then stops Capture and triggers the browser failure.",
+    inspect: "In Experience view, one error explains what was saved and what may be missing.",
     interaction,
   },
 };
@@ -38,7 +38,8 @@ export const AudioAssetSealingFailure: Story = {
     scenarioKind: "sealing",
     initial: "The backend will fail the first sealing attempt.",
     play: "Runs a short Capture through Stop and the failed sealing request.",
-    inspect: "The retryable sealing error and Capture alert remain visible.",
+    inspect:
+      "In Experience view, the error shows what was saved. Use Retry finalization to finish.",
     interaction,
   },
 };

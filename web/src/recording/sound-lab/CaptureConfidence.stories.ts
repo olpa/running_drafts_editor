@@ -56,8 +56,8 @@ export const UnexpectedStopAndRecovery: Story = {
     example: "recovery",
     goal: "See what you can keep when an upload rejection ends a recording.",
     expected:
-      "Resume disappears and the modal stays open. The timestamp shows what’s already secured. Retry upload of unsaved audio to save the rest, or discard the audio still in this tab.",
+      "Resume disappears and the modal stays open. The timestamp shows what’s already saved. Use Retry saving or discard the audio still in this tab.",
     instructions:
-      "Click Record, allow the simulated microphone, and capture a sentence. Hold the next upload, pause, and reject the upload. Try Retry upload of unsaved audio or Discard unsaved end of recording. If you upload, click Advance delivery and Retry finalization.",
+      "Click Record, allow the simulated microphone, and capture a sentence. Hold the next upload, pause, and reject the upload. Try Retry saving or Discard unsaved tail. If you retry, click Advance delivery and Retry finalization.",
   },
 };

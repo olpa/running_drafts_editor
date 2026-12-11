@@ -9,7 +9,6 @@ const number = computed(() => props.section.position + 1);
 const visible = computed(() => {
   const section = props.section;
   if (section.capturing || section.paused || section.completion === "succeeded") return false;
-  if (props.compact && section.storageRejected) return false;
   return (
     (!props.compact &&
       (section.finalizingCapture ||
@@ -69,7 +68,7 @@ const completionText = computed(() => {
       </li>
     </ul>
     <button v-if="section.canUploadPending" type="button" @click="emit('uploadPending')">
-      Retry upload of unsaved audio
+      Retry saving
     </button>
     <button
       v-if="section.canRetryCompletion"

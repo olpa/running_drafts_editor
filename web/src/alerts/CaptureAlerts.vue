@@ -2,19 +2,23 @@
 import "./feedback-banner.css";
 import { computed } from "vue";
 import { useApplicationCapture } from "../recording/application-capture.ts";
-import { captureAlertId, useCaptureAlerts, type CaptureAlert } from "./capture-alerts.ts";
+import {
+  captureAlertId,
+  useCaptureAlerts,
+  type CaptureAlert,
+  type CaptureAlertId,
+} from "./capture-alerts.ts";
 
 const props = defineProps<{
   compact?: boolean;
   delaySoundOnly?: boolean;
-  storageStopSectionId?: string | undefined;
+  representedAlertIds?: readonly CaptureAlertId[] | undefined;
 }>();
 const captureAlerts = useCaptureAlerts();
 const recording = useApplicationCapture();
 const visibleAlerts = computed(() =>
   captureAlerts.alerts.value.filter(
-    (alert) =>
-      alert.kind !== "unrequested-capture-stop" || alert.sectionId !== props.storageStopSectionId,
+    (alert) => !props.representedAlertIds?.includes(captureAlertId(alert)),
   ),
 );
 
@@ -29,7 +33,10 @@ const otherAlerts = computed(() =>
 );
 const delayOnly = computed(() => props.compact && !otherAlerts.value.length);
 const canSilenceDelay = computed(
-  () => !captureAlerts.soundUnavailable.value && recording.cueVolumePercent.value > 0,
+  () =>
+    !captureAlerts.soundUnavailable.value &&
+    !captureAlerts.soundMuted.value &&
+    recording.cueVolumePercent.value > 0,
 );
 const delayDetails = computed(() => {
   const overdue = overdueAlerts.value;
@@ -97,7 +104,10 @@ function message(alert: CaptureAlert): string {
     <p v-if="!compact && delayDetails" data-testid="delay-details" aria-live="off">
       {{ delayDetails }}
     </p>
-    <button type="button" @click="captureAlerts.acknowledgeAll()">
+    <button
+      type="button"
+      @click="delayOnly ? captureAlerts.muteSound() : captureAlerts.acknowledgeAll()"
+    >
       {{ delayOnly ? "Stop alert sound" : "Acknowledge" }}
     </button>
   </div>

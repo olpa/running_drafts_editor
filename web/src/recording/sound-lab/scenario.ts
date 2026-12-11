@@ -201,10 +201,13 @@ export function createLabScenario(options: {
       const rejectedDimension =
         storageFull || (frame.seq === 2 && name === "allowance-storage-rejection")
           ? "storage"
-          : frame.seq === 2 && name === "allowance-duration-rejection"
+          : frame.seq >= 2 && name === "allowance-duration-rejection"
             ? "duration"
             : null;
-      if (rejectedDimension && (storageFull || !allowanceRejectedAssets.has(id))) {
+      if (
+        rejectedDimension &&
+        (rejectedDimension === "duration" || storageFull || !allowanceRejectedAssets.has(id))
+      ) {
         if (!storageFull) allowanceRejectedAssets.add(id);
         log(
           `Recording gateway: put frame ${id} f${frame.seq} outcome ${rejectedDimension} rejection`,

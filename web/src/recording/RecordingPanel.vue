@@ -10,7 +10,7 @@ const snapshot = recording.snapshot;
 const idle = computed(() => !recording.hasRecorder.value);
 const busyStarting = computed(() => snapshot.value.starting);
 
-const props = defineProps<{ singleRun?: boolean }>();
+const props = defineProps<{ singleRun?: boolean; errorSectionId?: string | undefined }>();
 const section = computed(() => snapshot.value.sections.at(-1));
 const stopped = computed(
   () =>
@@ -33,7 +33,7 @@ const message = computed(() => {
   if (snapshot.value.startProblem) return "Recording could not start";
   const current = section.value;
   if (!current) return idle.value ? "Sign in to start recording." : "Ready to start recording.";
-  if (props.singleRun && current.storageRejected) return "Microphone off";
+  if (current.sectionId === props.errorSectionId) return "Microphone off";
   if (current.missingAudio)
     return current.deliveryNeedsAction
       ? "Recording stopped. Some audio could not be collected."
@@ -127,10 +127,7 @@ const secured = computed(() => section.value?.securedMs || 0);
       <span class="capture-message" data-testid="capture-message" role="status">{{ message }}</span>
     </div>
     <div class="secured-status">
-      <span
-        v-if="secured && !(singleRun && section?.storageRejected)"
-        data-testid="secured-through"
-      >
+      <span v-if="secured && section?.sectionId !== errorSectionId" data-testid="secured-through">
         Audio secured through {{ formatClock(secured).padStart(5, "0") }}
       </span>
     </div>
@@ -178,7 +175,9 @@ const secured = computed(() => section.value?.securedMs || 0);
       aria-label="Recording sections"
     >
       <SectionCard
-        v-for="recordedSection in snapshot.sections"
+        v-for="recordedSection in snapshot.sections.filter(
+          ({ sectionId }) => sectionId !== errorSectionId,
+        )"
         :key="recordedSection.sectionId"
         :compact="singleRun"
         :section="recordedSection"

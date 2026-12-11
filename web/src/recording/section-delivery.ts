@@ -54,7 +54,7 @@ export interface DeliveryView {
   readonly completionProblem: string;
   readonly canRetryCompletion: boolean;
   readonly problem: string;
-  readonly storageRejected: boolean;
+  readonly allowanceRejection: "storage" | "duration" | null;
   readonly diagnosticDetails: readonly string[];
   readonly canUploadPending: boolean;
   readonly deliveryNeedsAction: boolean;
@@ -120,7 +120,7 @@ export function createSectionDelivery(options: SectionDeliveryOptions): SectionD
     reason: null as StopReason | null,
     problem: "",
     diagnosticDetails: [] as readonly string[],
-    storageRejected: false,
+    allowanceRejection: null as DeliveryView["allowanceRejection"],
     preserveProblemAfterSeal: false,
     securedMs: 0,
     lastFrameEndMs: 0,
@@ -187,11 +187,12 @@ export function createSectionDelivery(options: SectionDeliveryOptions): SectionD
   function handleFrameFailure(error: unknown): void {
     if (!(error instanceof ApiError) || sealedElsewhere(error)) return;
     const code = error.problem?.code;
-    state.storageRejected = code === "audio_storage_limit_exceeded";
+    state.allowanceRejection = null;
     if (code === "audio_storage_limit_exceeded" || code === "audio_asset_duration_limit_exceeded") {
       frames.freeze();
       state.recovery = "waiting";
       const dimension = code === "audio_storage_limit_exceeded" ? "storage" : "duration";
+      state.allowanceRejection = dimension;
       const presentation = problemPresentation(
         dimension === "storage"
           ? "Storage is full. Free up space, then retry uploading the unsaved audio."
@@ -369,7 +370,7 @@ export function createSectionDelivery(options: SectionDeliveryOptions): SectionD
       completionProblem: completion === "failed" ? completionProblem() : "",
       canRetryCompletion: closing.kind === "failed" && closing.command.kind === "complete",
       problem: state.problem,
-      storageRejected: state.storageRejected && state.recovery === "waiting",
+      allowanceRejection: state.recovery === "waiting" ? state.allowanceRejection : null,
       diagnosticDetails:
         closing.kind === "failed" ? closing.diagnosticDetails : state.diagnosticDetails,
       deliveryNeedsAction: state.phase === "ended" && (state.suspended || !state.delivering),
@@ -448,10 +449,10 @@ export function createSectionDelivery(options: SectionDeliveryOptions): SectionD
     requestUpload() {
       if (state.phase !== "ended" || !frames.pendingCount || blocked()) return;
       if (interrupted()) state.recovery = "requested";
+      state.allowanceRejection = null;
       if (!state.preserveProblemAfterSeal) {
         state.problem = "";
         state.diagnosticDetails = [];
-        state.storageRejected = false;
       }
       frames.retry();
     },

@@ -1383,7 +1383,7 @@ it("offers an explicit exit after Stop when the recorder never supplies a reques
     "Some audio could not be collected",
   );
   expect(testId(root, "secured-through")?.textContent).toContain("00:05");
-  expect(button(root, "Retry upload of unsaved audio")).toBeNull();
+  expect(button(root, "Retry saving")).toBeNull();
   expect(button(root, "Close")).toBeNull();
   expect(complete).not.toHaveBeenCalled();
 

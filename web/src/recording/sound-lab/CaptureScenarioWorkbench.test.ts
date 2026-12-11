@@ -1,6 +1,7 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { settle } from "../../test-support/manual-scheduler.ts";
+import { CuePlayer } from "../cues.ts";
 import CaptureScenarioWorkbench from "./CaptureScenarioWorkbench.vue";
 import type { ScenarioKind } from "./scenario.ts";
 
@@ -41,6 +42,7 @@ const common = {
 };
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -136,9 +138,7 @@ describe("Capture scenario workbench", () => {
 
     expect(wrapper.get('[data-testid="section"]').text()).toContain("Storage is full");
     expect(wrapper.get('[data-testid="section"]').text()).toContain("audio pending");
-    const upload = wrapper
-      .findAll("button")
-      .find((button) => button.text() === "Retry upload of unsaved audio");
+    const upload = wrapper.findAll("button").find((button) => button.text() === "Retry saving");
     expect(upload).toBeDefined();
     expect(upload!.element.closest("[inert]")).not.toBeNull();
     expect(wrapper.find('[data-testid="capture-alerts"]').exists()).toBe(true);
@@ -182,12 +182,18 @@ describe("Capture scenario workbench", () => {
     wrapper.unmount();
   });
 
-  it("keeps a failed Capture in the modal for review", async () => {
+  it.each([
+    ["finalization", "The browser couldn’t finish collecting audio."],
+    ["sealing", "The recording couldn’t be finalized."],
+    ["allowance-duration-rejection", "Recording stopped at the duration limit."],
+  ] as const)("shows one actionable error in the modal for %s", async (scenarioKind, title) => {
     vi.useFakeTimers();
     vi.stubGlobal("AudioContext", Audio);
+    const stopSound = vi.fn();
+    vi.spyOn(CuePlayer.prototype, "loopProblem").mockReturnValue(stopSound);
     const wrapper = mount(CaptureScenarioWorkbench, {
       attachTo: document.body,
-      props: { scenarioKind: "finalization", reviewMode: "experience", ...common },
+      props: { scenarioKind, reviewMode: "experience", ...common },
     });
     await flushPromises();
     await wrapper.get(".experience-shell button").trigger("click");
@@ -196,8 +202,29 @@ describe("Capture scenario workbench", () => {
     await flushPromises();
 
     const modal = wrapper.get('[data-testid="capture-modal"]');
-    expect(wrapper.text()).toContain("Capture finalization failed");
-    expect(modal.findAll("button").some((button) => button.text() === "Acknowledge")).toBe(true);
+    const error = modal.get('[data-testid="capture-error"]');
+    expect(error.text()).toContain(title);
+    expect(error.text()).toContain("Saved through");
+    expect(modal.find('[data-testid="capture-alerts"]').exists()).toBe(false);
+    expect(modal.find('[data-testid="section"]').exists()).toBe(false);
+    const button = (label: string) => error.findAll("button").find((item) => item.text() === label);
+    await button("Stop alert sound")!.trigger("click");
+    expect(stopSound).toHaveBeenCalledOnce();
+    expect(modal.find('[data-testid="capture-error"]').exists()).toBe(true);
+    if (scenarioKind === "sealing") {
+      await button("Retry finalization")!.trigger("click");
+      await flushPromises();
+      expect(modal.find('[data-testid="capture-error"]').exists()).toBe(false);
+    }
+    if (scenarioKind === "allowance-duration-rejection") {
+      await button("Retry saving")!.trigger("click");
+      await settle();
+      await flushPromises();
+      expect(modal.get('[data-testid="capture-error"]').text()).toContain("duration limit");
+      vi.stubGlobal("confirm", () => true);
+      await button("Discard unsaved tail")!.trigger("click");
+      expect(modal.text()).toContain("Any audio already saved remains available.");
+    }
     wrapper.unmount();
   });
 
