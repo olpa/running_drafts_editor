@@ -1,4 +1,4 @@
-import { inject, readonly, shallowRef, type InjectionKey, type Ref } from "vue";
+import { computed, inject, readonly, shallowRef, type InjectionKey, type Ref } from "vue";
 
 export type CaptureAlert =
   | {
@@ -39,6 +39,7 @@ export interface CaptureAlerts {
   readonly alerts: Readonly<Ref<readonly CaptureAlert[]>>;
   readonly soundUnavailable: Readonly<Ref<boolean>>;
   readonly soundMuted: Readonly<Ref<boolean>>;
+  readonly soundActive: Readonly<Ref<boolean>>;
   raise(alert: CaptureAlert): void;
   resolve(id: CaptureAlertId): void;
   acknowledgeAll(): void;
@@ -91,6 +92,9 @@ export function createCaptureAlerts(sound: ProblemSound): CaptureAlerts {
     alerts: readonly(alerts),
     soundUnavailable: readonly(soundUnavailable),
     soundMuted: readonly(soundMuted),
+    soundActive: computed(
+      () => alerts.value.length > 0 && !soundUnavailable.value && !soundMuted.value,
+    ),
     raise(alert) {
       if (disposed) return;
       const id = captureAlertId(alert);

@@ -350,9 +350,15 @@ describe("RecordingPanel", () => {
     expect(wrapper.get("[data-testid=cue-volume-value]").text()).toBe("50%");
     expect(volumes).toEqual([50]);
 
+    volume.element.stepUp();
+    await volume.trigger("input");
+    expect(volume.element.value).toBe("55");
+    expect(wrapper.get("[data-testid=cue-volume-value]").text()).toBe("55%");
+    expect(volumes).toEqual([50, 55]);
+
     await volume.setValue(0);
     expect(recording.cueVolumePercent.value).toBe(0);
-    expect(volumes).toEqual([50, 0]);
+    expect(volumes).toEqual([50, 55, 0]);
     expect(wrapper.get("[data-testid=cue-volume-value]").text()).toBe("0%");
   });
 

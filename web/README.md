@@ -268,9 +268,9 @@ reloads.
 - Capture finalization failure, Audio Asset sealing failure, and every Unrequested
   Capture stop also raise identified Capture alerts. Authentication, health,
   Project loading, and failure before Capture begins do not.
-- Capture uses one alarm for warning and error boxes. The Problem cue takes
-  precedence over allowance and visibility warnings. A sound control in any
-  box silences it without changing audio recovery.
+- Capture uses one alarm for warning and error boxes. The first active
+  condition starts it, and additional conditions leave the same sound playing.
+  A sound control in any box silences it without changing audio recovery.
 - Closing Capture stops the alarm and clears its warnings and alerts. Account
   storage status remains available outside Capture.
 - If Problem playback is blocked or fails, Capture feedback remains visible.

@@ -22,9 +22,9 @@ An intentional pause already excludes microphone input. A screen wake lock can
 reduce automatic locking during Capture. Manual locking and leaving the page
 still need feedback.
 
-Use the existing looping Problem sound at 16 dB below its regular level, before
-the shared Cue volume control. An ordinary Capture error takes priority over
-this quieter warning. Preserve previously secured audio and keep it playable.
+Use the shared Capture alarm for visibility warnings. Another condition can
+keep the same alarm playing. Preserve previously secured audio and keep it
+playable.
 Phone calls take priority over dictation. The warning can be inaudible during
 a call, as observed on Android. The warning box gives the user feedback on
 return when the page detected an affected interval.
@@ -32,15 +32,15 @@ return when the page detected an affected interval.
 When the page is visible again and the recorder is still running with a live,
 unmuted microphone track, record when those conditions were met. Recovery for
 cue purposes requires durable acknowledgement of a Transport frame captured
-entirely after that point. On that acknowledgement, stop the quiet warning and
-allow the Healthy heartbeat to resume. Older acknowledgements can confirm
+entirely after that point. On that acknowledgement, end the visibility warning's
+request for the alarm and allow the Healthy heartbeat to resume. Older acknowledgements can confirm
 storage while Capture remains uncertain. Stop also silences the warning.
 
 Show a separate local warning box for each affected interval, using the observed
 start and end to show when speech may be missing. Recovery and finalization
 leave the boxes visible. **Acknowledge** dismisses its box and silences the
-shared quiet warning, even if another box remains. A new box starts the sound
-again. The boxes live on the current page and clear on reload. Sealing still
+shared alarm, even if another box remains. A new alert can start the sound
+again. The boxes clear when Capture closes. Sealing still
 saves a playable recording. The clean-completion cue stays silent for a Capture
 that had a visibility warning, even if the warning was acknowledged.
 

@@ -1448,6 +1448,58 @@ it("keeps a failed seal open until a manual retry succeeds and Close is pressed"
   expect(testId(root, "capture-modal")).toBeNull();
 });
 
+it("can silence an overdue-upload alarm after a saving retry fails", async () => {
+  const stopAlarm = vi.fn();
+  const { root, application, captures, recordingGateway } = mountApplication({
+    cues: {
+      prepare() {},
+      setVolume() {},
+      play() {},
+      loopProblem: () => stopAlarm,
+      dispose() {},
+    },
+  });
+  await flushPromises();
+  await openNewCapture(root);
+  captures[0]!.emit({
+    seq: 0,
+    startMs: 0,
+    endMs: 1_000,
+    mediaType: "audio/webm;codecs=opus",
+    data: new Blob(["pending"]),
+  });
+  const storageProblem = new ApiError("PUT", "/frames/0", 429, {
+    code: "audio_storage_limit_exceeded",
+  });
+  recordingGateway.requests[0]!.result.reject(storageProblem);
+  await flushPromises();
+  button(root, "Retry saving")!.click();
+  await flushPromises();
+
+  const sectionId = application.recording.snapshot.value.sections[0]!.sectionId;
+  application.alerts.raise({
+    kind: "transport-frame-overdue",
+    sectionId,
+    frameId: 0,
+    elapsedSeconds: 2,
+  });
+  recordingGateway.requests[1]!.result.reject(storageProblem);
+  await flushPromises();
+
+  const error = testId(root, "capture-error")!;
+  expect(application.alerts.alerts.value.map((alert) => alert.kind)).toEqual([
+    "transport-frame-overdue",
+  ]);
+  expect(testId(root, "capture-delay")).toBeNull();
+  stopAlarm.mockClear();
+  button(error, "Stop alert sound")!.click();
+  await flushPromises();
+  expect(stopAlarm).toHaveBeenCalledOnce();
+  expect(testId(root, "capture-error")).not.toBeNull();
+  expect(button(error, "Retry saving")).not.toBeNull();
+  expect(button(error, "Stop alert sound")).toBeNull();
+});
+
 it("requires confirmed discard and then explicit Close after a hard stop while paused", async () => {
   const { root, captures, recordingGateway } = mountApplication();
   await flushPromises();

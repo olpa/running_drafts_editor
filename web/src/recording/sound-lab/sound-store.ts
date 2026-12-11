@@ -6,7 +6,6 @@ export const feedbackRoles: readonly FeedbackRole[] = [
   "capture-started",
   "capture-paused",
   "healthy-heartbeat",
-  "allowance-warning",
   "problem",
   "capture-completed",
 ];
@@ -15,7 +14,6 @@ export const feedbackRoleNames: Record<FeedbackRole, string> = {
   "capture-started": "Capture-started",
   "capture-paused": "Capture paused",
   "healthy-heartbeat": "Healthy heartbeat",
-  "allowance-warning": "Allowance warning",
   problem: "Problem",
   "capture-completed": "Capture-completed",
 };
@@ -24,7 +22,6 @@ const productionIds: Record<FeedbackRole, string> = {
   "capture-started": productionSoundAssignments["capture-started"].id,
   "capture-paused": productionSoundAssignments["capture-paused"].id,
   "healthy-heartbeat": productionSoundAssignments["healthy-heartbeat"].id,
-  "allowance-warning": productionSoundAssignments["allowance-warning"].id,
   problem: productionSoundAssignments.problem.id,
   "capture-completed": productionSoundAssignments["capture-completed"].id,
 };

@@ -116,8 +116,8 @@ modal.
 
 Open **Capture → Sound configuration → Configure Sounds**. Select any retained
 candidate, inspect its source and license, audition it with the local repetition
-controls, and assign it independently to Capture-started, Healthy heartbeat,
-Allowance warning, Problem, or Capture-completed.
+controls, and assign it independently to Capture-started, Capture-paused,
+Healthy heartbeat, Problem, or Capture-completed.
 
 Assignments affect Capture stories for the current Storybook page lifetime and
 reset to production defaults on refresh. Audition repetition never changes

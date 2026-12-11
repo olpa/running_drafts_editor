@@ -232,9 +232,7 @@ watch(
                 <p v-if="captureError.guidance">
                   {{ captureError.guidance }}
                 </p>
-                <p v-if="captureError.alertIds.length && alerts.soundUnavailable.value">
-                  Alarm sound is unavailable.
-                </p>
+                <p v-if="alerts.soundUnavailable.value">Alarm sound is unavailable.</p>
                 <div
                   v-if="
                     captureError.section?.securedMs || discardDuration || captureError.noTailToRetry
@@ -299,12 +297,7 @@ watch(
                   Retry finalization
                 </button>
                 <button
-                  v-if="
-                    captureError.alertIds.length &&
-                    !alerts.soundUnavailable.value &&
-                    !alerts.soundMuted.value &&
-                    recording.cueVolumePercent.value > 0
-                  "
+                  v-if="alerts.soundActive.value && recording.cueVolumePercent.value > 0"
                   type="button"
                   @click="recording.silenceAlarm()"
                 >

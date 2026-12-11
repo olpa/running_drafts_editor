@@ -223,15 +223,12 @@ Section outcome. The four unattended-mode failure outcomes described below raise
 Capture alerts instead of playing one-shot Problem cues. Completion is not
 merely a report that an Audio Asset reached a sealed state.
 
-Allowance warning is an additional semantic sound role. `ApplicationCapture`
+Allowance warnings can start the Capture alarm. `ApplicationCapture`
 compares backend-defined storage and duration warning thresholds with semantic
 captured-frame events and monotonic Capture progress. Each dimension can warn
-independently. The Capture alarm plays one warning loop at a time.
-An allowance cue stops automatically after three seconds, requires no
-acknowledgement, and does not enter the Capture-alert identity collection. For
-now it deliberately reuses the approved Problem sound definition while
-remaining a distinct semantic role so a later sound choice does not change
-allowance behavior.
+independently. An allowance warning's request for the alarm expires after
+three seconds, requires no acknowledgement, and does not enter the
+Capture-alert identity collection.
 
 For a frame requested at `T1`:
 
@@ -303,9 +300,9 @@ overdue upload. Repeated reports for an active identity do not restart the
 sound. Resolving a condition clears only its alert. An overdue frame resolves
 when it is secured, and a sealing failure resolves when the Audio Asset seals.
 
-The alarm plays at most one loop. A Problem cue takes precedence over an
-allowance warning, which takes precedence over a visibility warning. An alarm
-control in any box silences the current loop. Silencing keeps the warning and
+The first active condition starts one alarm loop. Later conditions leave the
+same sound playing. The loop stops when the last sound request ends or when an
+alarm control in any box silences it. Silencing keeps the warning and
 error information available. Acknowledge also dismisses the information shown
 by its own control. A new condition can sound again.
 
@@ -326,21 +323,19 @@ JavaScript timers or visibility checks. Playback failure remains visible. Do
 not add production enable-sound, playback-retry, sound-selection, rating, or
 persistent override controls. The recording widget's transient master **Cue
 volume** is the single production exception: it changes all active and future
-Capture cues through one shared output-gain and peak-protection path, including
-the repeating Problem and Allowance warning sounds. Zero is a true mute. Visible feedback
+Capture cues and the alarm through one shared output-gain and peak-protection
+path. Zero is a true mute. Visible feedback
 remains unchanged while muted, and microphone input and recorded-audio playback
 are outside this control. The setting has no persistence guarantee, but its
 displayed value must always match the active gain. A late audio-failure callback
 from an earlier activation must not change a later activation's state.
 
 The production sound vocabulary is Capture-started, Capture-paused, Healthy
-heartbeat, Allowance warning, Problem, and Capture-completed. Capture-started
-is the ready cue for both startup and resume. Capture-paused confirms that
-pausing took effect. Problem is the only
-acknowledgement-governed repeating role; Allowance warning is bounded to three
-seconds and temporarily reuses the Problem definition. The approved sounds are
-Triangle cadence for Healthy heartbeat, Morse Stop for Problem and Allowance
-warning, and Four-note triangle cadence for Capture-completed. Their definitions
+heartbeat, Problem, and Capture-completed. Capture-started is the ready cue for
+both startup and resume. Capture-paused confirms that pausing took effect.
+Problem is the repeating alarm sound. The approved sounds are Triangle cadence
+for Healthy heartbeat, Morse Stop for Problem, and Four-note triangle cadence
+for Capture-completed. Their definitions
 remain at 100% relative volume before the master Cue-volume gain; the
 Capture-started cue remains unchanged. Morse Stop preserves
 the selected Storybook definition and repeats with no added gap. The Storybook

@@ -1,4 +1,4 @@
-import { shallowRef, watch } from "vue";
+import { shallowRef } from "vue";
 import { captureAlertId, type CaptureAlerts, type CaptureAlert } from "../alerts/capture-alerts.ts";
 import type { Cue } from "./cues.ts";
 import type { SectionEvent } from "./section-events.ts";
@@ -23,8 +23,7 @@ export function createCaptureFeedback(cues: CueSink, alerts: CaptureAlerts) {
   let stopVisibilitySound: (() => void) | null = null;
 
   function syncVisibilitySound(): void {
-    const problemHasPriority = alerts.alerts.value.length > 0 && !alerts.soundMuted.value;
-    if (audibleSection && !problemHasPriority) {
+    if (audibleSection) {
       if (stopVisibilitySound) return;
       try {
         stopVisibilitySound = cues.loopVisibilityWarning?.() ?? null;
@@ -47,9 +46,6 @@ export function createCaptureFeedback(cues: CueSink, alerts: CaptureAlerts) {
     syncVisibilitySound();
   }
 
-  const stopWatchingAlerts = watch([alerts.alerts, alerts.soundMuted], syncVisibilitySound, {
-    flush: "sync",
-  });
   function raise(alert: CaptureAlert): void {
     alerts.raise(alert);
   }
@@ -151,9 +147,6 @@ export function createCaptureFeedback(cues: CueSink, alerts: CaptureAlerts) {
     },
     clearVisibilityWarnings,
     silenceVisibilitySound,
-    dispose() {
-      stopWatchingAlerts();
-      clearVisibilityWarnings();
-    },
+    dispose: clearVisibilityWarnings,
   });
 }

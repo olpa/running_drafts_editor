@@ -159,50 +159,53 @@ describe("production sound feedback", () => {
     player.dispose();
   });
 
-  it("loops the Problem waveform at lower gain for visibility warnings", async () => {
+  it("shares one unchanged alarm until the last overlapping condition resolves", async () => {
     const context = new Audio();
     vi.stubGlobal("AudioContext", function () {
       return context;
     });
     const player = new CuePlayer();
     await player.prepare();
-    player.play("healthy-heartbeat");
-    player.stopHealthyHeartbeat();
+
+    const finishVisibility = player.loopVisibilityWarning();
+    const finishAllowance = player.loopAllowanceWarning(() => {});
+    const finishProblem = player.loopProblem(() => {});
+    expect(context.sources).toHaveLength(1);
+    expect(context.sources[0]?.loop).toBe(true);
+    expect(context.sources[0]?.buffer?.length).toBe(9440);
+    expect(context.gains).toHaveLength(1);
+    expect(context.sources[0]?.connect).toHaveBeenCalledWith(context.gains[0]);
+
+    finishProblem();
+    finishAllowance();
+    expect(context.sources[0]?.stop).not.toHaveBeenCalled();
+    finishVisibility();
     expect(context.sources[0]?.stop).toHaveBeenCalledOnce();
-    const stopWarning = player.loopVisibilityWarning();
-    const stopProblem = player.loopProblem(() => {});
-    expect(context.sources[1]?.loop).toBe(true);
-    expect(context.sources[1]?.buffer?.samples).toEqual(context.sources[2]?.buffer?.samples);
-    expect(context.gains[1]?.gain.value).toBeCloseTo(0.15849, 5);
-    expect(context.sources[1]?.connect).toHaveBeenCalledWith(context.gains[1]);
-    expect(context.gains[1]?.connect).toHaveBeenCalledWith(context.gains[0]);
-    expect(context.sources[1]?.stop).toHaveBeenCalledOnce();
-    stopWarning();
-    expect(context.gains[1]?.disconnect).toHaveBeenCalledOnce();
-    expect(context.sources[2]?.stop).not.toHaveBeenCalled();
-    stopProblem();
+
+    const finishNewAllowance = player.loopAllowanceWarning(() => {});
+    expect(context.sources).toHaveLength(2);
+    expect(context.sources[1]?.buffer?.length).toBe(9440);
+    finishNewAllowance();
     player.dispose();
   });
 
-  it("accepts an independent definition for every semantic meaning", async () => {
+  it("uses the chosen Problem sound for every alarm trigger", async () => {
     const context = new Audio();
     vi.stubGlobal("AudioContext", function () {
       return context;
     });
     const player = new CuePlayer(() => {}, {
       ...productionSoundAssignments,
-      "allowance-warning": productionSounds["capture-started"],
+      problem: productionSounds["capture-started"],
     });
     await player.prepare();
     player.loopAllowanceWarning(() => {});
+    player.loopVisibilityWarning();
     player.loopProblem(() => {});
-    player.loopAllowanceWarning(() => {});
-    player.loopProblem(() => {});
-    expect(context.sources).toHaveLength(2);
+    expect(context.sources).toHaveLength(1);
     expect(context.sources[0]!.buffer?.length).toBe(1200);
-    expect(context.sources[0]!.stop).toHaveBeenCalledOnce();
-    expect(context.sources[1]!.buffer?.length).toBe(9440);
     player.dispose();
+    expect(context.sources[0]?.stop).toHaveBeenCalledOnce();
   });
 
   it("reports unavailable Problem audio and ignores late state changes after stop", async () => {

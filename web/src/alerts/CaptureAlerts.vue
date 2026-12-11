@@ -25,10 +25,7 @@ const otherAlerts = computed(() =>
 );
 const delayOnly = computed(() => props.compact && !otherAlerts.value.length);
 const canSilenceDelay = computed(
-  () =>
-    !captureAlerts.soundUnavailable.value &&
-    !captureAlerts.soundMuted.value &&
-    recording.cueVolumePercent.value > 0,
+  () => captureAlerts.soundActive.value && recording.cueVolumePercent.value > 0,
 );
 const delayDetails = computed(() => {
   const overdue = overdueAlerts.value;

@@ -60,6 +60,8 @@ export interface AllowanceWarningView {
   readonly durationRemainingMs: number | null;
 }
 
+export const CUE_VOLUME_STEP = 5;
+
 /**
  * Page-lifetime recording. It outlives every view, so retained audio is never lost by
  * navigation, and it follows the signed-in Account.
@@ -351,7 +353,13 @@ export function createApplicationCapture(options: ApplicationCaptureOptions): Ap
     },
     cancelStartup: () => recorder.value?.cancelStartup() ?? false,
     setCueVolume(percent) {
-      if (!Number.isFinite(percent) || percent < 0 || percent > 100 || percent % 10 !== 0) return;
+      if (
+        !Number.isFinite(percent) ||
+        percent < 0 ||
+        percent > 100 ||
+        percent % CUE_VOLUME_STEP !== 0
+      )
+        return;
       cues.setVolume(percent);
       cueVolumePercent.value = percent;
     },

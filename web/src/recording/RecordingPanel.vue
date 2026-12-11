@@ -2,7 +2,7 @@
 import { computed } from "vue";
 import { formatClock } from "../shared/format.ts";
 import SectionCard from "./SectionCard.vue";
-import { useApplicationCapture } from "./application-capture.ts";
+import { CUE_VOLUME_STEP, useApplicationCapture } from "./application-capture.ts";
 
 const recording = useApplicationCapture();
 
@@ -188,7 +188,7 @@ const secured = computed(() => section.value?.securedMs || 0);
           type="range"
           min="0"
           max="100"
-          step="5"
+          :step="CUE_VOLUME_STEP"
           :value="recording.cueVolumePercent.value"
           data-testid="cue-volume"
           @input="recording.setCueVolume(Number(($event.target as HTMLInputElement).value))"
