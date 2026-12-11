@@ -2,6 +2,8 @@
 import StorageStatus from "../usage/StorageStatus.vue";
 import { computed, ref, watch } from "vue";
 import CaptureAlerts from "../alerts/CaptureAlerts.vue";
+import { captureAlertId, useCaptureAlerts } from "../alerts/capture-alerts.ts";
+import { formatClock } from "../shared/format.ts";
 import CaptureVisibilityWarnings from "./CaptureVisibilityWarnings.vue";
 import AllowanceFeedback from "../alerts/AllowanceFeedback.vue";
 import AllowanceStatus from "./AllowanceStatus.vue";
@@ -16,8 +18,18 @@ const emit = defineEmits<{ close: []; discard: [confirmation: string] }>();
 
 const recording = useApplicationCapture();
 const microphoneAccess = useMicrophoneAccess();
+const alerts = useCaptureAlerts();
 const snapshot = recording.snapshot;
 const section = computed(() => snapshot.value.sections.at(-1));
+const storageStop = computed(() => (section.value?.storageRejected ? section.value : undefined));
+const storageStopAlertId = computed(() =>
+  storageStop.value
+    ? captureAlertId({ kind: "unrequested-capture-stop", sectionId: storageStop.value.sectionId })
+    : undefined,
+);
+const storageStopNeedsAcknowledgement = computed(() =>
+  alerts.alerts.value.some((alert) => captureAlertId(alert) === storageStopAlertId.value),
+);
 const mayClose = computed(
   () =>
     props.discarded ||
@@ -31,13 +43,20 @@ const mayDiscard = computed(
     !recording.focused.value,
 );
 const acceptedIncomplete = ref(false);
+function retryStorageUpload(): void {
+  const current = storageStop.value;
+  if (!current) return;
+  if (storageStopAlertId.value) alerts.resolve(storageStopAlertId.value);
+  recording.uploadPendingAudio(current.sectionId);
+}
+
 function requestDiscard(): void {
   acceptedIncomplete.value = section.value?.canAcceptIncomplete ?? false;
   emit(
     "discard",
     acceptedIncomplete.value
       ? "Accept the incomplete recording? Audio that could not be collected will be left out. Secured audio will be kept."
-      : "Discard unsecured audio from this tab? This cannot be undone.",
+      : "Discard the unsaved end of this recording from this tab? Audio already saved remains available. This cannot be undone.",
   );
 }
 let requiresDismissal = false;
@@ -94,7 +113,7 @@ watch(
         {{
           acceptedIncomplete
             ? "Incomplete recording accepted. Secured audio was kept."
-            : "Unsecured audio was discarded."
+            : "Unsaved audio was discarded. Any audio already saved remains available."
         }}
       </p>
       <div v-else :inert="microphoneAccess.takeoverRequested.value || undefined">
@@ -104,7 +123,63 @@ watch(
             <CaptureAlerts compact delay-sound-only />
           </template>
           <template #feedback>
-            <CaptureAlerts compact />
+            <section v-if="storageStop" class="feedback-banner" data-testid="capture-storage-error">
+              <div role="alert">
+                <strong>
+                  {{
+                    storageStop.stoppedUnexpectedly
+                      ? "Recording stopped because storage is full."
+                      : "Storage is full. Audio couldn’t finish saving."
+                  }}
+                </strong>
+                <p v-if="storageStop.securedMs" data-testid="secured-through">
+                  Audio saved through {{ formatClock(storageStop.securedMs).padStart(5, "0") }}.
+                </p>
+                <p>Free up storage, then retry uploading the unsaved audio still in this tab.</p>
+              </div>
+              <div class="storage-recovery-actions">
+                <button
+                  v-if="storageStop.canUploadPending"
+                  type="button"
+                  @click="retryStorageUpload"
+                >
+                  Retry upload of unsaved audio
+                </button>
+                <button
+                  v-if="mayDiscard"
+                  type="button"
+                  class="danger-action"
+                  data-testid="discard-pending-audio"
+                  @click="requestDiscard"
+                >
+                  {{
+                    storageStop.canAcceptIncomplete
+                      ? "Accept incomplete recording"
+                      : "Discard unsaved end of recording"
+                  }}
+                </button>
+                <button
+                  v-if="storageStopNeedsAcknowledgement"
+                  type="button"
+                  @click="alerts.acknowledgeAll()"
+                >
+                  Acknowledge
+                </button>
+              </div>
+              <details v-if="storageStop.diagnosticDetails.length">
+                <summary>Details</summary>
+                <ul>
+                  <li
+                    v-for="detail in storageStop.diagnosticDetails"
+                    :key="detail"
+                    data-testid="problem-detail"
+                  >
+                    {{ detail }}
+                  </li>
+                </ul>
+              </details>
+            </section>
+            <CaptureAlerts compact :storage-stop-section-id="storageStop?.sectionId" />
             <CaptureVisibilityWarnings />
             <StorageStatus capture />
             <AllowanceStatus duration-only />
@@ -112,7 +187,7 @@ watch(
           </template>
           <template #recovery-actions>
             <button
-              v-if="mayDiscard"
+              v-if="mayDiscard && !storageStop"
               type="button"
               class="danger-action"
               data-testid="discard-pending-audio"
@@ -121,7 +196,7 @@ watch(
               {{
                 section?.canAcceptIncomplete
                   ? "Accept incomplete recording"
-                  : "Discard unsecured audio"
+                  : "Discard unsaved end of recording"
               }}
             </button>
           </template>
@@ -168,5 +243,16 @@ watch(
   margin-top: 1rem;
   border-color: var(--danger);
   color: var(--danger);
+}
+.storage-recovery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.storage-recovery-actions .danger-action {
+  margin: 0;
+}
+[data-testid="capture-storage-error"] p {
+  margin: 0.35rem 0 0;
 }
 </style>

@@ -59,6 +59,7 @@ it("shows active Capture problems and acknowledges all of them", async () => {
         canRetryCompletion: false,
         problem: "",
         diagnosticDetails: [],
+        storageRejected: false,
         canUploadPending: false,
         closeProblem: "",
         canRetryClose: false,

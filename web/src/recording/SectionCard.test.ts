@@ -27,6 +27,7 @@ function snapshot(overrides: Partial<SectionSnapshot> = {}): SectionSnapshot {
     canRetryCompletion: false,
     problem: "",
     diagnosticDetails: [],
+    storageRejected: false,
     canUploadPending: false,
     closeProblem: "",
     canRetryClose: false,

@@ -1,8 +1,8 @@
 import { flushPromises, mount } from "@vue/test-utils";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import CaptureConfidenceReview from "./CaptureConfidenceReview.vue";
 
-async function review(example: "healthy" | "delay" | "recovery") {
+async function review(example: "healthy" | "delay" | "recovery" | "storage") {
   const view = mount(CaptureConfidenceReview, {
     props: { example, goal: "", expected: "", instructions: "" },
   });
@@ -21,6 +21,41 @@ async function review(example: "healthy" | "delay" | "recovery") {
   );
   return { view, click };
 }
+
+it("steps from a saved upload through the soft limit, hard stop and recovery", async () => {
+  const { view, click } = await review("storage");
+  const confirm = vi.spyOn(globalThis, "confirm").mockReturnValue(false);
+  try {
+    expect(view.find("[data-testid=storage-status]").exists()).toBe(false);
+    await click("Capture until the soft limit");
+    expect(view.get("[data-testid=storage-status]").text()).toContain("Storage soft limit reached");
+    expect(view.get("[data-testid=storage-status]").text()).toContain("estimated by this browser");
+    expect(view.get("[data-testid=secured-through]").text()).toContain("00:10");
+    await click("Fill storage and send the next upload");
+    expect(view.get("[data-testid=storage-status]").text()).toContain("Storage full");
+    expect(view.get("[data-testid=secured-through]").text()).toContain("00:10");
+    const error = view.get("[data-testid=capture-storage-error]");
+    expect(error.text()).toContain("Recording stopped because storage is full.");
+    expect(error.get("details").text()).toContain("Reference ID: storybook-asset-1");
+    expect(view.find("[data-testid=capture-alerts]").exists()).toBe(false);
+    expect(view.find("[data-testid=section-problem]").exists()).toBe(false);
+    await click("Acknowledge");
+    expect(view.get("[data-testid=storage-status]").text()).toContain("Storage full");
+    await click("Discard unsaved end of recording");
+    expect(confirm).toHaveBeenCalledWith(
+      expect.stringContaining("Audio already saved remains available."),
+    );
+    await click("Free up simulated storage");
+    await click("Retry upload of unsaved audio");
+    await click("Advance delivery");
+    await click("Confirm sealing");
+    await click("Close");
+    expect(view.find("[data-testid=capture-modal]").exists()).toBe(false);
+  } finally {
+    confirm.mockRestore();
+    view.unmount();
+  }
+});
 
 it("illustrates Pause, Resume and automatic close through the production modal", async () => {
   const { view, click } = await review("healthy");
@@ -79,7 +114,7 @@ it("illustrates hard stop while paused, upload recovery and manual sealing", asy
     expect(view.findAll("button").some((button) => button.text() === "Resume recording")).toBe(
       false,
     );
-    await click("Upload pending audio");
+    await click("Retry upload of unsaved audio");
     await click("Advance delivery");
     await click("Retry finalization");
     expect(view.find("[data-testid=capture-modal]").exists()).toBe(true);

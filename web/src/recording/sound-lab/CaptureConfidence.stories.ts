@@ -16,6 +16,17 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+export const StorageSoftLimitToHardStop: Story = {
+  args: {
+    example: "storage",
+    goal: "Follow a recording from normal uploads through a storage warning and a backend stop.",
+    expected:
+      "Capture continues at the soft limit. When the backend rejects the next upload, Capture stops, the saved timestamp holds, and recovery actions appear.",
+    instructions:
+      "Click Record, Allow microphone, and Capture a sentence. Capture until the soft limit, then fill storage and send the next upload. To try recovery, free up simulated storage, use the upload action, advance delivery until the remaining audio is saved, and confirm sealing. You can also try discarding the unsaved audio.",
+  },
+};
+
 export const StartPauseResumeAndStop: Story = {
   args: {
     example: "healthy",
@@ -45,8 +56,8 @@ export const UnexpectedStopAndRecovery: Story = {
     example: "recovery",
     goal: "See what you can keep when an upload rejection ends a recording.",
     expected:
-      "Resume disappears and the modal stays open. The timestamp shows what’s already secured. Upload pending audio to save the rest, or discard the audio still in this tab.",
+      "Resume disappears and the modal stays open. The timestamp shows what’s already secured. Retry upload of unsaved audio to save the rest, or discard the audio still in this tab.",
     instructions:
-      "Click Record, allow the simulated microphone, and capture a sentence. Hold the next upload, pause, and reject the upload. Try Upload pending audio or Discard unsecured audio. If you upload, click Advance delivery and Retry finalization.",
+      "Click Record, allow the simulated microphone, and capture a sentence. Hold the next upload, pause, and reject the upload. Try Retry upload of unsaved audio or Discard unsaved end of recording. If you upload, click Advance delivery and Retry finalization.",
   },
 };

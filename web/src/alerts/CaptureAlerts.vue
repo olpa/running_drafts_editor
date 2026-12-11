@@ -4,18 +4,28 @@ import { computed } from "vue";
 import { useApplicationCapture } from "../recording/application-capture.ts";
 import { captureAlertId, useCaptureAlerts, type CaptureAlert } from "./capture-alerts.ts";
 
-const props = defineProps<{ compact?: boolean; delaySoundOnly?: boolean }>();
+const props = defineProps<{
+  compact?: boolean;
+  delaySoundOnly?: boolean;
+  storageStopSectionId?: string | undefined;
+}>();
 const captureAlerts = useCaptureAlerts();
 const recording = useApplicationCapture();
+const visibleAlerts = computed(() =>
+  captureAlerts.alerts.value.filter(
+    (alert) =>
+      alert.kind !== "unrequested-capture-stop" || alert.sectionId !== props.storageStopSectionId,
+  ),
+);
 
 const overdueAlerts = computed(() =>
-  captureAlerts.alerts.value.filter(
+  visibleAlerts.value.filter(
     (alert): alert is Extract<CaptureAlert, { kind: "transport-frame-overdue" }> =>
       alert.kind === "transport-frame-overdue",
   ),
 );
 const otherAlerts = computed(() =>
-  captureAlerts.alerts.value.filter((alert) => alert.kind !== "transport-frame-overdue"),
+  visibleAlerts.value.filter((alert) => alert.kind !== "transport-frame-overdue"),
 );
 const delayOnly = computed(() => props.compact && !otherAlerts.value.length);
 const canSilenceDelay = computed(
@@ -67,10 +77,7 @@ function message(alert: CaptureAlert): string {
 
 <template>
   <div
-    v-if="
-      captureAlerts.alerts.value.length &&
-      (delaySoundOnly ? delayOnly && canSilenceDelay : !delayOnly)
-    "
+    v-if="visibleAlerts.length && (delaySoundOnly ? delayOnly && canSilenceDelay : !delayOnly)"
     class="feedback-banner capture-alerts"
     :class="{ quiet: delayOnly }"
     data-testid="capture-alerts"

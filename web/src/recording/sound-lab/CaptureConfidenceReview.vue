@@ -3,14 +3,16 @@ import { computed, onBeforeUnmount, provide, ref } from "vue";
 import { allowanceFeedbackKey } from "../../alerts/allowance-feedback.ts";
 import { captureAlertsKey, createCaptureAlerts } from "../../alerts/capture-alerts.ts";
 import { configKey } from "../../shared/config.ts";
+import StorageStatus from "../../usage/StorageStatus.vue";
+import { usageKey } from "../../usage/usage.ts";
 import { applicationCaptureKey } from "../application-capture.ts";
 import CaptureModal from "../CaptureModal.vue";
 import { CuePlayer } from "../cues.ts";
 import { microphoneAccessKey } from "../microphone-access.ts";
 import { createLabScenario } from "./scenario.ts";
 
-defineProps<{
-  example: "healthy" | "delay" | "recovery";
+const props = defineProps<{
+  example: "healthy" | "delay" | "recovery" | "storage";
   goal: string;
   expected: string;
   instructions: string;
@@ -18,7 +20,7 @@ defineProps<{
 const cues = new CuePlayer();
 const alerts = createCaptureAlerts(cues);
 const scenario = createLabScenario({
-  name: "healthy",
+  name: props.example === "storage" ? "allowance-storage-transitions" : "healthy",
   manual: true,
   intervalMs: 5000,
   deadlineMs: 2000,
@@ -35,6 +37,8 @@ const played = ref(false);
 const held = ref(false);
 const resolved = ref(false);
 const busy = ref(false);
+const softLimitReached = ref(false);
+const storageFull = ref(false);
 const section = computed(() => snapshot.value.sections.at(-1));
 const canAdvanceDelivery = computed(
   () =>
@@ -43,12 +47,15 @@ const canAdvanceDelivery = computed(
     !snapshot.value.capturing &&
     !snapshot.value.paused,
 );
-const canConfirmSealing = computed(() => !!section.value?.awaitingSeal && !resolved.value);
+const canConfirmSealing = computed(
+  () => !!section.value?.awaitingSeal && !section.value.hasUnsecuredAudio && !resolved.value,
+);
 const hasSimulationControls = computed(
   () =>
     snapshot.value.starting ||
     snapshot.value.capturing ||
     snapshot.value.paused ||
+    (storageFull.value && !!section.value?.deliveryNeedsAction) ||
     canAdvanceDelivery.value ||
     canConfirmSealing.value,
 );
@@ -58,6 +65,14 @@ provide(microphoneAccessKey, scenario.microphoneAccess);
 provide(captureAlertsKey, alerts);
 provide(allowanceFeedbackKey, scenario.allowanceFeedback);
 provide(configKey, scenario.config);
+provide(usageKey, scenario.usage);
+
+async function setStorageFull(full: boolean) {
+  storageFull.value = full;
+  scenario.setStorageFull(full);
+  if (full) await advance(5000);
+  else await scenario.usage.refresh();
+}
 
 function record() {
   if (!capture.prepare()) return;
@@ -67,6 +82,9 @@ function record() {
   held.value = false;
   resolved.value = false;
   discarded.value = false;
+  softLimitReached.value = false;
+  storageFull.value = false;
+  scenario.setStorageFull(false);
   modalOpen.value = true;
   capture.start();
 }
@@ -128,6 +146,7 @@ onBeforeUnmount(() => {
       <dd>{{ expected }}</dd>
     </dl>
     <p>{{ instructions }}</p>
+    <StorageStatus v-if="example === 'storage' && !modalOpen" />
     <button
       type="button"
       class="primary"
@@ -166,7 +185,35 @@ onBeforeUnmount(() => {
               : "Capture a sentence"
           }}
         </button>
-        <template v-if="snapshot.capturing && played && !held && example !== 'healthy'">
+        <template v-if="snapshot.capturing && played && example === 'storage'">
+          <button
+            v-if="!softLimitReached"
+            type="button"
+            :disabled="busy"
+            @click="
+              softLimitReached = true;
+              advance(5000);
+            "
+          >
+            Capture until the soft limit
+          </button>
+          <button v-else type="button" :disabled="busy" @click="setStorageFull(true)">
+            Fill storage and send the next upload
+          </button>
+        </template>
+        <button
+          v-if="storageFull && section?.deliveryNeedsAction"
+          type="button"
+          :disabled="busy"
+          @click="setStorageFull(false)"
+        >
+          Free up simulated storage
+        </button>
+        <template
+          v-if="
+            snapshot.capturing && played && !held && (example === 'delay' || example === 'recovery')
+          "
+        >
           <button type="button" :disabled="busy" @click="delay">Hold the next upload</button>
         </template>
         <template v-if="held && !resolved && example === 'delay'">

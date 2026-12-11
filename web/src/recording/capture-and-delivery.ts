@@ -375,6 +375,7 @@ export function createCaptureAndDelivery(options: {
       canRetryCompletion: delivered?.canRetryCompletion ?? false,
       problem: delivered?.problem ?? "",
       diagnosticDetails: delivered?.diagnosticDetails ?? [],
+      storageRejected: delivered?.storageRejected ?? false,
       canUploadPending: delivered?.canUploadPending ?? false,
       deliveryNeedsAction: canAcceptIncomplete || (delivered?.deliveryNeedsAction ?? false),
       missingAudio,

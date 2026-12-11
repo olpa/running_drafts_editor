@@ -1383,7 +1383,7 @@ it("offers an explicit exit after Stop when the recorder never supplies a reques
     "Some audio could not be collected",
   );
   expect(testId(root, "secured-through")?.textContent).toContain("00:05");
-  expect(button(root, "Upload pending audio")).toBeNull();
+  expect(button(root, "Retry upload of unsaved audio")).toBeNull();
   expect(button(root, "Close")).toBeNull();
   expect(complete).not.toHaveBeenCalled();
 
@@ -1471,7 +1471,7 @@ it("requires confirmed discard and then explicit Close after a hard stop while p
     expect(testId(root, "close-capture")).toBeNull();
     testId(root, "discard-pending-audio")!.click();
     await flushPromises();
-    expect(root.textContent).toContain("Unsecured audio was discarded.");
+    expect(root.textContent).toContain("Unsaved audio was discarded.");
     expect(testId(root, "capture-modal")).not.toBeNull();
     testId(root, "close-capture")!.click();
     await flushPromises();

@@ -33,6 +33,7 @@ const message = computed(() => {
   if (snapshot.value.startProblem) return "Recording could not start";
   const current = section.value;
   if (!current) return idle.value ? "Sign in to start recording." : "Ready to start recording.";
+  if (props.singleRun && current.storageRejected) return "Microphone off";
   if (current.missingAudio)
     return current.deliveryNeedsAction
       ? "Recording stopped. Some audio could not be collected."
@@ -126,9 +127,12 @@ const secured = computed(() => section.value?.securedMs || 0);
       <span class="capture-message" data-testid="capture-message" role="status">{{ message }}</span>
     </div>
     <div class="secured-status">
-      <span v-if="secured" data-testid="secured-through"
-        >Audio secured through {{ formatClock(secured).padStart(5, "0") }}</span
+      <span
+        v-if="secured && !(singleRun && section?.storageRejected)"
+        data-testid="secured-through"
       >
+        Audio secured through {{ formatClock(secured).padStart(5, "0") }}
+      </span>
     </div>
     <span class="visually-hidden" role="status">{{
       delayed ? "Upload delayed. Retrying." : ""

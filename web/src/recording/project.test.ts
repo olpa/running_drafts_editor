@@ -639,7 +639,7 @@ it("an allowance rejection stops Capture and retains the rejected and final fram
   assert.equal(stopped.pendingMs, 2_000);
   assert.equal(stopped.canUploadPending, true);
   assert.equal(controller.snapshot.value.canStart, true);
-  assert.match(stopped.problem, /storage allowance rejected this audio/u);
+  assert.match(stopped.problem, /Storage is full/u);
   assert.ok(stopped.diagnosticDetails.includes("Title: Storage allowance exceeded"));
   assert.ok(
     events.some((event) => event.type === "event" && event.event.type === "allowanceRejected"),

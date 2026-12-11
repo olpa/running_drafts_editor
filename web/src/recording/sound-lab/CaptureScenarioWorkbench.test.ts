@@ -134,13 +134,11 @@ describe("Capture scenario workbench", () => {
   it("retains rejected audio while the production upload action stays inert", async () => {
     const wrapper = await play("allowance-storage-rejection");
 
-    expect(wrapper.get('[data-testid="section"]').text()).toContain(
-      "storage allowance rejected this audio",
-    );
+    expect(wrapper.get('[data-testid="section"]').text()).toContain("Storage is full");
     expect(wrapper.get('[data-testid="section"]').text()).toContain("audio pending");
     const upload = wrapper
       .findAll("button")
-      .find((button) => button.text() === "Upload pending audio");
+      .find((button) => button.text() === "Retry upload of unsaved audio");
     expect(upload).toBeDefined();
     expect(upload!.element.closest("[inert]")).not.toBeNull();
     expect(wrapper.find('[data-testid="capture-alerts"]').exists()).toBe(true);
