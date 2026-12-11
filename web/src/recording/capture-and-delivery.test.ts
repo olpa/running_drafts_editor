@@ -37,6 +37,8 @@ const sealed = (reason: "completed" | "interrupted"): AudioAssetSummary => ({
   storedBytes: 0,
 });
 class Microphone implements MicrophoneCapture {
+  private inputListener: ((input: { hidden: boolean; listening: boolean }) => void) | null = null;
+  private input = { hidden: false, listening: true };
   private sink: ((frame: TransportFrame) => void) | null = null;
   private sequence = 0;
   private end = 0;
@@ -75,6 +77,17 @@ class Microphone implements MicrophoneCapture {
   }
   pause(): void {}
   resume(): void {}
+  observeInput(listener: (input: { hidden: boolean; listening: boolean }) => void): () => void {
+    this.inputListener = listener;
+    listener(this.input);
+    return () => {
+      this.inputListener = null;
+    };
+  }
+  setInput(hidden: boolean, listening = !hidden): void {
+    this.input = { hidden, listening };
+    this.inputListener?.(this.input);
+  }
   async stop(): Promise<void> {
     this.stops++;
     if (this.stalledStop) return this.stopping.promise;
@@ -117,6 +130,10 @@ function harness(config: { frameIntervalMs?: number; secureDeadlineMs?: number }
     loopProblem: () => {
       sounds.push("problem");
       return () => {};
+    },
+    loopVisibilityWarning: () => {
+      sounds.push("quiet warning");
+      return () => sounds.push("quiet warning stopped");
     },
     dispose() {},
   };
@@ -188,6 +205,7 @@ function harness(config: { frameIntervalMs?: number; secureDeadlineMs?: number }
     await settle();
   }
   cleanups.push(() => {
+    feedback.dispose();
     alerts.dispose();
     access.dispose();
   });
@@ -197,6 +215,7 @@ function harness(config: { frameIntervalMs?: number; secureDeadlineMs?: number }
     events,
     sounds,
     alerts,
+    feedback,
     microphones,
     requests,
     create,
@@ -221,6 +240,81 @@ function harness(config: { frameIntervalMs?: number; secureDeadlineMs?: number }
 }
 
 describe("CaptureAndDelivery", () => {
+  it("waits for a fully post-return frame before reassuring the user", async () => {
+    const run = harness();
+    const workflow = await run.start();
+    const microphone = run.microphones[0]!;
+    await run.scheduler.advanceBy(5000);
+    microphone.setInput(true);
+    await run.secure(0);
+    expect(workflow.view.value.securedMs).toBe(5000);
+    expect(run.sounds).toEqual(["capture-started", "quiet warning"]);
+
+    await run.scheduler.advanceBy(1000);
+    microphone.setInput(false, false);
+    await run.scheduler.advanceBy(1000);
+    microphone.setInput(false);
+    await run.scheduler.advanceBy(3000);
+    await run.secure(1);
+    expect(run.sounds).toEqual(["capture-started", "quiet warning"]);
+    await run.scheduler.advanceBy(5000);
+    await run.secure(2);
+    expect(run.sounds).toEqual([
+      "capture-started",
+      "quiet warning",
+      "quiet warning stopped",
+      "healthy-heartbeat",
+    ]);
+    expect(run.feedback.visibilityWarnings.value).toEqual([
+      { sectionId: "section-1", warningId: 1, startMs: 5000, endMs: 7000 },
+    ]);
+    await workflow.stop();
+    await run.secure(3);
+    expect(run.feedback.visibilityWarnings.value).toHaveLength(1);
+  });
+
+  it("keeps separate boxes and silences their shared sound on any acknowledgement or Stop", async () => {
+    const run = harness();
+    const workflow = await run.start();
+    const microphone = run.microphones[0]!;
+    workflow.pause();
+    microphone.setInput(true);
+    microphone.setInput(false);
+    expect(run.feedback.visibilityWarnings.value).toEqual([]);
+    workflow.resumeCapture();
+    microphone.setInput(true);
+    microphone.setInput(false);
+    microphone.setInput(true);
+    expect(run.feedback.visibilityWarnings.value).toHaveLength(2);
+    run.feedback.acknowledgeVisibilityWarning("section-1", 1);
+    expect(run.sounds.at(-1)).toBe("quiet warning stopped");
+    expect(run.feedback.visibilityWarnings.value.map((warning) => warning.warningId)).toEqual([2]);
+    microphone.setInput(false);
+    microphone.setInput(true);
+    expect(run.sounds.at(-1)).toBe("quiet warning");
+    await workflow.stop();
+    expect(run.sounds.at(-1)).toBe("quiet warning stopped");
+    expect(run.feedback.visibilityWarnings.value.map((warning) => warning.warningId)).toEqual([
+      2, 3,
+    ]);
+  });
+
+  it("gives a regular Capture error sound priority over the visibility warning", async () => {
+    const run = harness();
+    await run.start();
+    run.microphones[0]!.setInput(true);
+    run.alerts.raise({ kind: "unrequested-capture-stop", sectionId: "other-section" });
+    expect(run.sounds).toEqual([
+      "capture-started",
+      "quiet warning",
+      "quiet warning stopped",
+      "problem",
+    ]);
+    run.feedback.acknowledgeVisibilityWarning("section-1", 1);
+    expect(run.alerts.alerts.value).toHaveLength(1);
+    run.alerts.acknowledgeAll();
+    expect(run.sounds.at(-1)).toBe("problem");
+  });
   it("stops frame ticks while paused and restarts them on the same run", async () => {
     const { scheduler, microphones, create, requests, sounds } = harness();
     const workflow = create();

@@ -316,6 +316,7 @@ export interface CaptureOptions {
 }
 
 export interface MicrophoneCapture extends FrameSource {
+  observeInput?(onChange: (input: { hidden: boolean; listening: boolean }) => void): () => void;
   /** Current average and sample-peak confidence levels, or null when unavailable. */
   readLevel?(): Readonly<MicrophoneLevelSample> | null;
   /** Browser-selected input processing for opt-in review tooling. */
@@ -460,6 +461,56 @@ export async function openMicrophoneCapture(options: CaptureOptions): Promise<Mi
       pause: () => source!.pause(),
       resume: () => source!.resume(),
       stop: () => source!.stop(),
+      observeInput(onChange) {
+        let observing = true;
+        let pending: Promise<WakeLockSentinel> | null = null;
+        let lock: WakeLockSentinel | null = null;
+        const releaseLock = () => {
+          pending = null;
+          const current = lock;
+          lock = null;
+          if (current) void current.release().catch(() => {});
+        };
+        const update = () => {
+          const hidden = document.hidden;
+          onChange({
+            hidden,
+            listening: !hidden && audioTrack.readyState === "live" && !audioTrack.muted,
+          });
+          if (hidden) releaseLock();
+        };
+        const visibilityChanged = () => {
+          update();
+          if (!observing || document.hidden || pending || (lock && !lock.released)) return;
+          if (!navigator.wakeLock) return;
+          const request = navigator.wakeLock.request("screen");
+          pending = request;
+          void request.then(
+            (requested) => {
+              if (pending !== request) {
+                void requested.release().catch(() => {});
+                return;
+              }
+              pending = null;
+              lock = requested;
+            },
+            () => {
+              if (pending === request) pending = null;
+            },
+          );
+        };
+        document.addEventListener("visibilitychange", visibilityChanged);
+        audioTrack.addEventListener("mute", update);
+        audioTrack.addEventListener("unmute", update);
+        visibilityChanged();
+        return () => {
+          observing = false;
+          document.removeEventListener("visibilitychange", visibilityChanged);
+          audioTrack.removeEventListener("mute", update);
+          audioTrack.removeEventListener("unmute", update);
+          releaseLock();
+        };
+      },
       readLevel: () => level?.read() ?? null,
       inputSettings() {
         const settings = audioTrack.getSettings();

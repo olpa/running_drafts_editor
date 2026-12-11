@@ -60,6 +60,7 @@ function session(accountId: AccountId, remainingMs: number): CurrentSession {
 
 class FakeCapture implements MicrophoneCapture {
   private onFrame: ((frame: TransportFrame) => void) | null = null;
+  private onInput: ((input: { hidden: boolean; listening: boolean }) => void) | null = null;
   disposed = false;
   constructor(readonly options: CaptureOptions) {}
   async start(onFrame: (frame: TransportFrame) => void): Promise<void> {
@@ -69,6 +70,15 @@ class FakeCapture implements MicrophoneCapture {
   pause(): void {}
   resume(): void {}
   async stop(): Promise<void> {}
+  observeInput(onInput: (input: { hidden: boolean; listening: boolean }) => void): () => void {
+    this.onInput = onInput;
+    return () => {
+      this.onInput = null;
+    };
+  }
+  setHidden(hidden: boolean): void {
+    this.onInput?.({ hidden, listening: !hidden });
+  }
   dispose(): void {
     this.disposed = true;
   }
@@ -1131,6 +1141,35 @@ describe("application", () => {
     await flushPromises();
     expect(application.allowanceFeedback.active.value).toBe(false);
     expect(application.alerts.alerts.value).toEqual([]);
+  });
+
+  it("shows separate visibility warnings and keeps an unacknowledged one through finalization", async () => {
+    const { root, captures } = mountApplication();
+    await flushPromises();
+    await openNewCapture(root);
+    const capture = captures[0]!;
+    capture.setHidden(true);
+    capture.setHidden(false);
+    capture.setHidden(true);
+    capture.setHidden(false);
+    await flushPromises();
+
+    const selector = '[data-testid="capture-visibility-warning"]';
+    const dialog = root.querySelector('[role="dialog"]')!;
+    const warnings = dialog.querySelectorAll<HTMLElement>(selector);
+    expect(warnings).toHaveLength(2);
+    expect(warnings[0]?.textContent).toContain("Some speech may be missing from");
+    button(warnings[0]!, "Acknowledge")!.click();
+    await flushPromises();
+    expect(dialog.querySelectorAll(selector)).toHaveLength(1);
+
+    testId(root, "start")!.click();
+    await flushPromises();
+    expect(testId(root, "capture-modal")).toBeNull();
+    expect(root.querySelectorAll(selector)).toHaveLength(1);
+    button(root.querySelector<HTMLElement>(selector)!, "Acknowledge")!.click();
+    await flushPromises();
+    expect(root.querySelector(selector)).toBeNull();
   });
 
   it("keeps routed context inert behind focused Capture and closes after finalization", async () => {

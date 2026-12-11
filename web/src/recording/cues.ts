@@ -9,6 +9,7 @@ import {
 
 export type Cue = Exclude<SoundRole, "problem">;
 export type FeedbackRole = SoundRole | "allowance-warning";
+type PlayedRole = FeedbackRole | "visibility-warning";
 export type SoundAssignments = Readonly<Record<FeedbackRole, SoundDefinition>>;
 
 export const productionSoundAssignments: SoundAssignments = {
@@ -22,13 +23,14 @@ export class CuePlayer implements Cues {
   private output: GainNode | null = null;
   private limiter: DynamicsCompressorNode | null = null;
   private readonly sources = new Set<AudioBufferSourceNode>();
+  private readonly heartbeats = new Set<() => void>();
   private count = 0;
   private volumePercent = 50;
   private readonly decoded = new Map<string, AudioBuffer>();
 
   constructor(
     private readonly onEvent: (
-      role: FeedbackRole,
+      role: PlayedRole,
       phase: "started" | "stopped",
       count: number,
     ) => void = () => undefined,
@@ -77,6 +79,10 @@ export class CuePlayer implements Cues {
     this.played(cue);
   }
 
+  stopHealthyHeartbeat(): void {
+    for (const stop of this.heartbeats) stop();
+  }
+
   /** A WebAudio loop keeps playing without JavaScript timers or visibility checks. */
   loopProblem(onUnavailable: () => void): () => void {
     return this.loop("problem", onUnavailable);
@@ -87,13 +93,21 @@ export class CuePlayer implements Cues {
     return this.loop("allowance-warning", onUnavailable);
   }
 
-  private loop(role: "problem" | "allowance-warning", onUnavailable: () => void): () => void {
+  loopVisibilityWarning(): () => void {
+    return this.loop("visibility-warning", () => {});
+  }
+
+  private loop(
+    role: "problem" | "allowance-warning" | "visibility-warning",
+    onUnavailable: () => void,
+  ): () => void {
     const context = this.context;
     if (!context || context.state !== "running") {
       onUnavailable();
       return () => {};
     }
-    const stop = this.start(this.definitions[role], true, role);
+    const definition = this.definitions[role === "visibility-warning" ? "problem" : role];
+    const stop = this.start(definition, true, role);
     let stopped = false;
     const stateChanged = () => {
       if (!stopped && context.state !== "running") onUnavailable();
@@ -116,6 +130,7 @@ export class CuePlayer implements Cues {
       source.disconnect();
     }
     this.sources.clear();
+    this.heartbeats.clear();
     this.output?.disconnect();
     this.output = null;
     this.limiter?.disconnect();
@@ -123,12 +138,12 @@ export class CuePlayer implements Cues {
     if (context) void context.close().catch(() => {});
   }
 
-  private played(role: FeedbackRole): void {
+  private played(role: PlayedRole): void {
     this.count++;
     this.onEvent(role, "started", this.count);
   }
 
-  private start(value: SoundDefinition, loop: boolean, role: FeedbackRole): () => void {
+  private start(value: SoundDefinition, loop: boolean, role: PlayedRole): () => void {
     const context = this.context!;
     let buffer = this.decoded.get(value.id);
     if (!buffer) {
@@ -139,15 +154,28 @@ export class CuePlayer implements Cues {
     const source = context.createBufferSource();
     source.buffer = buffer;
     source.loop = loop;
-    source.connect(this.output!);
+    const warningGain = role === "visibility-warning" ? context.createGain() : null;
+    if (warningGain) {
+      // Play 16 dB below the regular Problem loop at the same Cue volume.
+      warningGain.gain.value = 10 ** (-16 / 20);
+      warningGain.connect(this.output!);
+    }
+    source.connect(warningGain ?? this.output!);
     this.sources.add(source);
     let cleaned = false;
     const clean = () => {
       if (cleaned) return;
       cleaned = true;
       this.sources.delete(source);
+      this.heartbeats.delete(stop);
       source.disconnect();
+      warningGain?.disconnect();
       this.onEvent(role, "stopped", this.count);
+    };
+    const stop = () => {
+      if (cleaned) return;
+      source.stop();
+      clean();
     };
     source.addEventListener("ended", clean, { once: true });
     try {
@@ -156,13 +184,8 @@ export class CuePlayer implements Cues {
       clean();
       throw error;
     }
-    let stopped = false;
-    return () => {
-      if (stopped) return;
-      stopped = true;
-      source.stop();
-      clean();
-    };
+    if (role === "healthy-heartbeat") this.heartbeats.add(stop);
+    return stop;
   }
 
   private async loadAsset(value: SoundDefinition): Promise<void> {
@@ -189,13 +212,15 @@ export interface Cues extends ProblemSound {
   prepare(): void | Promise<void>;
   setVolume(percent: number): void;
   play(cue: Cue): void;
+  stopHealthyHeartbeat?(): void;
   loopAllowanceWarning?(onUnavailable: () => void): () => void;
+  loopVisibilityWarning?(): () => void;
   dispose(): void;
 }
 
 /** Shift the exponential to start at zero and scale it so 50% matches the former 70%. */
 function volumeGain(percent: number): number {
   const midpointGain = 10 ** (7.2 / 20);
-  const growthRate = Math.LN10 * (1.8 / 5) / 20;
+  const growthRate = (Math.LN10 * (1.8 / 5)) / 20;
   return midpointGain * (Math.expm1(growthRate * percent) / Math.expm1(growthRate * 50));
 }
