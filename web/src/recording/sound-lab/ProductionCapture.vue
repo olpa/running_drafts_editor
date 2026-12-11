@@ -28,7 +28,7 @@ provide(usageKey, props.scenario.usage);
 </script>
 
 <template>
-  <div v-if="presentation !== 'experience' || !modalOpen" class="global-feedback-layer">
+  <div v-if="presentation !== 'experience'">
     <CaptureAlertsView />
     <AllowanceFeedbackView />
   </div>
@@ -48,9 +48,3 @@ provide(usageKey, props.scenario.usage);
     <RecordingPanel />
   </div>
 </template>
-
-<style scoped>
-.global-feedback-layer[inert] {
-  visibility: hidden;
-}
-</style>

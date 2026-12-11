@@ -1120,7 +1120,7 @@ describe("application", () => {
     await auditLandmarks();
   });
 
-  it("keeps warning and Capture-alert actions inside the modal over one inert page copy", async () => {
+  it("shows alarms only in Capture and silences them from either box", async () => {
     const { application, root } = mountApplication();
     await flushPromises();
     await openNewCapture(root);
@@ -1130,21 +1130,32 @@ describe("application", () => {
     await flushPromises();
 
     const dialog = root.querySelector<HTMLElement>('[role="dialog"]')!;
-    const feedbackLayer = root.querySelector<HTMLElement>(".global-feedback-layer")!;
-    expect(feedbackLayer.inert).toBe(true);
-    expect(root.querySelectorAll('[data-testid="capture-alerts"]')).toHaveLength(2);
+    expect(root.querySelectorAll('[data-testid="capture-alerts"]')).toHaveLength(1);
     expect(button(dialog, "Stop warning sound")).not.toBeNull();
     expect(button(dialog, "Acknowledge")).not.toBeNull();
 
     button(dialog, "Stop warning sound")!.click();
+    expect(application.alerts.soundMuted.value).toBe(true);
+    expect(application.allowanceFeedback.active.value).toBe(false);
+    application.allowanceFeedback.play("storage");
+    await flushPromises();
     button(dialog, "Acknowledge")!.click();
     await flushPromises();
     expect(application.allowanceFeedback.active.value).toBe(false);
     expect(application.alerts.alerts.value).toEqual([]);
   });
 
-  it("shows separate visibility warnings and keeps an unacknowledged one through finalization", async () => {
-    const { root, captures } = mountApplication();
+  it("shows separate visibility warnings and clears them when Capture closes", async () => {
+    const stopAlarm = vi.fn();
+    const { application, root, captures } = mountApplication({
+      cues: {
+        prepare() {},
+        setVolume() {},
+        play() {},
+        loopProblem: () => stopAlarm,
+        dispose() {},
+      },
+    });
     await flushPromises();
     await openNewCapture(root);
     const capture = captures[0]!;
@@ -1163,13 +1174,15 @@ describe("application", () => {
     await flushPromises();
     expect(dialog.querySelectorAll(selector)).toHaveLength(1);
 
+    application.alerts.raise({ kind: "unrequested-capture-stop", sectionId: "another-section" });
+    await flushPromises();
+    expect(stopAlarm).not.toHaveBeenCalled();
     testId(root, "start")!.click();
     await flushPromises();
     expect(testId(root, "capture-modal")).toBeNull();
-    expect(root.querySelectorAll(selector)).toHaveLength(1);
-    button(root.querySelector<HTMLElement>(selector)!, "Acknowledge")!.click();
-    await flushPromises();
     expect(root.querySelector(selector)).toBeNull();
+    expect(application.alerts.alerts.value).toEqual([]);
+    expect(stopAlarm).toHaveBeenCalledOnce();
   });
 
   it("keeps routed context inert behind focused Capture and closes after finalization", async () => {
@@ -1296,7 +1309,7 @@ describe("application", () => {
   });
 });
 
-it("keeps Capture alerts across views, new Capture, and sign-out until explicit acknowledgement", async () => {
+it("stops a Capture alarm on Close and starts the next Capture without old alerts", async () => {
   let starts = 0;
   let stops = 0;
   const { root, application, captures } = mountApplication({
@@ -1325,13 +1338,15 @@ it("keeps Capture alerts across views, new Capture, and sign-out until explicit 
   expect(testId(root, "capture-alerts")).not.toBeNull();
   testId(root, "close-capture")!.click();
   await flushPromises();
+  expect(application.alerts.alerts.value).toEqual([]);
+  expect(stops).toBe(1);
   await application.router.push({ name: "projects" });
   await flushPromises();
-  expect(testId(root, "capture-alerts")).not.toBeNull();
+  expect(testId(root, "capture-alerts")).toBeNull();
   await openNewCapture(root);
   expect(application.recording.snapshot.value.capturing).toBe(true);
   expect(starts).toBe(1);
-  expect(stops).toBe(0);
+  expect(stops).toBe(1);
   await application.session.logout();
   await flushPromises();
   expect(testId(root, "capture-alerts")).toBeNull();

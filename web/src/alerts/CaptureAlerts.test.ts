@@ -70,7 +70,7 @@ it("shows active Capture problems and acknowledges all of them", async () => {
       },
     ],
   });
-  const recording = { snapshot } as ApplicationCapture;
+  const recording = { snapshot, silenceAlarm: alerts.muteSound } as ApplicationCapture;
   const wrapper = mount(CaptureAlertsView, {
     global: {
       provide: {

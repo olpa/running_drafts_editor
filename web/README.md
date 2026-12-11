@@ -268,15 +268,12 @@ reloads.
 - Capture finalization failure, Audio Asset sealing failure, and every Unrequested
   Capture stop also raise identified Capture alerts. Authentication, health,
   Project loading, and failure before Capture begins do not.
-- One global **Morse Stop** Problem sound loops continuously with no added gap
-  while any Capture alert remains. Raising more alerts does not stack or restart
-  it. Resolving one alert leaves it playing while another remains.
-- **Acknowledge** clears every current Capture alert and stops Problem without
-  performing delivery recovery or hiding unresolved workflow state. It stores no
-  ID history; a later failure can alert again. Views, sign-out, recovery,
-  completion, and a new Capture do not acknowledge alerts.
-- If Problem playback is blocked or fails, the global surface shows **Problem
-  sound is unavailable.** There is no sound-enable or playback-retry button.
+- Capture uses one alarm for warning and error boxes. The Problem cue takes
+  precedence over allowance and visibility warnings. A sound control in any
+  box silences it without changing audio recovery.
+- Closing Capture stops the alarm and clears its warnings and alerts. Account
+  storage status remains available outside Capture.
+- If Problem playback is blocked or fails, Capture feedback remains visible.
 
 One-shot cues from another Section can overlap with the Problem loop. Completion
 does not play when its own Section still needs attention. The loop uses one WebAudio

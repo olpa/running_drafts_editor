@@ -24,13 +24,15 @@ Previously captured audio can still be delivered while paused.
 Capture ending for any reason other than an explicit user stop, including
 automatic limits and failures. Failure before Capture begins is not a stop.
 
+**Alarm**:
+The single repeating sound that brings attention to a Capture warning or error.
+A control in any warning or error box can silence it. Closing Capture stops it.
+
 **Capture alert**:
-An application-lifetime request for the user's attention after a Capture
-condition that can arise while the application is unattended. A Capture alert
-has an identity so its condition can resolve independently of other alerts.
-Acknowledging Capture alerts clears the current requests for attention without
-performing recovery or claiming that their underlying conditions are resolved.
-_Avoid_: Notification as a synonym, local alert, unrequested-stop alarm.
+An identified request for attention shown in Capture for a condition that can
+arise during unattended recording. Its identity lets the condition resolve
+independently of other alerts. Acknowledging a Capture alert does not perform
+recovery.
 
 **Captured audio**:
 Audio already acquired from the microphone for a recording.

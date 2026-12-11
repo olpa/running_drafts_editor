@@ -107,14 +107,11 @@ describe("production sound feedback", () => {
       "healthy-heartbeat",
       "capture-completed",
       "problem",
-      "allowance-warning",
     ]);
-    expect(context.sources).toHaveLength(5);
+    expect(context.sources).toHaveLength(4);
     expect(context.sources.slice(0, 3).every((source) => !source.loop)).toBe(true);
     expect(context.sources[3]!.loop).toBe(true);
     expect(context.sources[3]!.buffer?.length).toBe(9440);
-    expect(context.sources[4]!.loop).toBe(true);
-    expect(context.sources[4]!.buffer?.length).toBe(9440);
     expect(unavailable).not.toHaveBeenCalled();
 
     stop();
@@ -179,6 +176,7 @@ describe("production sound feedback", () => {
     expect(context.gains[1]?.gain.value).toBeCloseTo(0.15849, 5);
     expect(context.sources[1]?.connect).toHaveBeenCalledWith(context.gains[1]);
     expect(context.gains[1]?.connect).toHaveBeenCalledWith(context.gains[0]);
+    expect(context.sources[1]?.stop).toHaveBeenCalledOnce();
     stopWarning();
     expect(context.gains[1]?.disconnect).toHaveBeenCalledOnce();
     expect(context.sources[2]?.stop).not.toHaveBeenCalled();
@@ -196,10 +194,14 @@ describe("production sound feedback", () => {
       "allowance-warning": productionSounds["capture-started"],
     });
     await player.prepare();
+    player.loopAllowanceWarning(() => {});
     player.loopProblem(() => {});
     player.loopAllowanceWarning(() => {});
-    expect(context.sources[0]!.buffer?.length).toBe(9440);
-    expect(context.sources[1]!.buffer?.length).toBe(1200);
+    player.loopProblem(() => {});
+    expect(context.sources).toHaveLength(2);
+    expect(context.sources[0]!.buffer?.length).toBe(1200);
+    expect(context.sources[0]!.stop).toHaveBeenCalledOnce();
+    expect(context.sources[1]!.buffer?.length).toBe(9440);
     player.dispose();
   });
 

@@ -23,12 +23,13 @@ export function createCaptureFeedback(cues: CueSink, alerts: CaptureAlerts) {
   let stopVisibilitySound: (() => void) | null = null;
 
   function syncVisibilitySound(): void {
-    if (audibleSection && !alerts.alerts.value.length) {
+    const problemHasPriority = alerts.alerts.value.length > 0 && !alerts.soundMuted.value;
+    if (audibleSection && !problemHasPriority) {
       if (stopVisibilitySound) return;
       try {
         stopVisibilitySound = cues.loopVisibilityWarning?.() ?? null;
       } catch {
-        /* The local warning is still available. */
+        /* The visibility warning is still available. */
       }
     } else {
       const stop = stopVisibilitySound;
@@ -46,7 +47,9 @@ export function createCaptureFeedback(cues: CueSink, alerts: CaptureAlerts) {
     syncVisibilitySound();
   }
 
-  const stopWatchingAlerts = watch(alerts.alerts, syncVisibilitySound, { flush: "sync" });
+  const stopWatchingAlerts = watch([alerts.alerts, alerts.soundMuted], syncVisibilitySound, {
+    flush: "sync",
+  });
   function raise(alert: CaptureAlert): void {
     alerts.raise(alert);
   }
@@ -147,6 +150,7 @@ export function createCaptureFeedback(cues: CueSink, alerts: CaptureAlerts) {
       silenceVisibilitySound();
     },
     clearVisibilityWarnings,
+    silenceVisibilitySound,
     dispose() {
       stopWatchingAlerts();
       clearVisibilityWarnings();

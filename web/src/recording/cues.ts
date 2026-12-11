@@ -24,6 +24,7 @@ export class CuePlayer implements Cues {
   private limiter: DynamicsCompressorNode | null = null;
   private readonly sources = new Set<AudioBufferSourceNode>();
   private readonly heartbeats = new Set<() => void>();
+  private alarm: { priority: number; stop(): void } | null = null;
   private count = 0;
   private volumePercent = 50;
   private readonly decoded = new Map<string, AudioBuffer>();
@@ -106,6 +107,9 @@ export class CuePlayer implements Cues {
       onUnavailable();
       return () => {};
     }
+    const priority = role === "problem" ? 3 : role === "allowance-warning" ? 2 : 1;
+    if (this.alarm && this.alarm.priority >= priority) return () => {};
+    this.alarm?.stop();
     const definition = this.definitions[role === "visibility-warning" ? "problem" : role];
     const stop = this.start(definition, true, role);
     let stopped = false;
@@ -113,16 +117,20 @@ export class CuePlayer implements Cues {
       if (!stopped && context.state !== "running") onUnavailable();
     };
     context.addEventListener("statechange", stateChanged);
-    this.played(role);
-    return () => {
+    const end = () => {
       if (stopped) return;
       stopped = true;
+      if (this.alarm?.stop === end) this.alarm = null;
       context.removeEventListener("statechange", stateChanged);
       stop();
     };
+    this.alarm = { priority, stop: end };
+    this.played(role);
+    return end;
   }
 
   dispose(): void {
+    this.alarm?.stop();
     const context = this.context;
     this.context = null;
     for (const source of this.sources) {

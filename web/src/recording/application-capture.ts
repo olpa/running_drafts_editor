@@ -80,6 +80,8 @@ export interface ApplicationCapture {
   readonly cueVolumePercent: Readonly<Ref<number>>;
   readonly visibilityWarnings: Readonly<Ref<readonly CaptureVisibilityWarning[]>>;
   acknowledgeVisibilityWarning(sectionId: string, warningId: number): void;
+  silenceAlarm(): void;
+  clearAlarm(): void;
   /** Prepare an idle modal workspace for a new or existing Project. */
   prepare(projectId?: string): boolean;
   /** Release an idle modal workspace. Active or pending work refuses release. */
@@ -106,6 +108,16 @@ export interface ApplicationCapture {
 export function createApplicationCapture(options: ApplicationCaptureOptions): ApplicationCapture {
   const { config, environment, cues } = options;
   const feedback = createCaptureFeedback(cues, options.alerts);
+  function silenceAlarm(): void {
+    feedback.silenceVisibilitySound();
+    options.allowanceFeedback?.silence();
+    options.alerts.muteSound();
+  }
+  function clearAlarm(): void {
+    silenceAlarm();
+    feedback.clearVisibilityWarnings();
+    options.alerts.acknowledgeAll();
+  }
   const ownershipWarning = shallowRef("");
   const recorder = shallowRef<Project | null>(null);
   const moduleAccountId = shallowRef<AccountId | null>(null);
@@ -279,7 +291,12 @@ export function createApplicationCapture(options: ApplicationCaptureOptions): Ap
     allowanceWarnings,
     cueVolumePercent,
     visibilityWarnings: feedback.visibilityWarnings,
-    acknowledgeVisibilityWarning: feedback.acknowledgeVisibilityWarning,
+    acknowledgeVisibilityWarning(sectionId, warningId) {
+      silenceAlarm();
+      feedback.acknowledgeVisibilityWarning(sectionId, warningId);
+    },
+    silenceAlarm,
+    clearAlarm,
     prepare(projectId) {
       if (focused.value || hasRetainedWork.value) return false;
       workspaceOpen = true;
@@ -357,11 +374,13 @@ export function createApplicationCapture(options: ApplicationCaptureOptions): Ap
       )
         return false;
       if (ownsCurrentSession.value) recorder.value?.discard();
+      clearAlarm();
       resetRecorder();
       return true;
     },
     discardAll() {
       if (ownsCurrentSession.value) recorder.value?.discard();
+      clearAlarm();
       workspaceOpen = false;
       targetProjectId = undefined;
       resetRecorder();

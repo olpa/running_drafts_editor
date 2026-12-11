@@ -16,6 +16,10 @@ const props = defineProps<{
 }>();
 const captureAlerts = useCaptureAlerts();
 const recording = useApplicationCapture();
+function handleAlertAction(): void {
+  recording.silenceAlarm();
+  if (!delayOnly.value) captureAlerts.acknowledgeAll();
+}
 const visibleAlerts = computed(() =>
   captureAlerts.alerts.value.filter(
     (alert) => !props.representedAlertIds?.includes(captureAlertId(alert)),
@@ -104,10 +108,7 @@ function message(alert: CaptureAlert): string {
     <p v-if="!compact && delayDetails" data-testid="delay-details" aria-live="off">
       {{ delayDetails }}
     </p>
-    <button
-      type="button"
-      @click="delayOnly ? captureAlerts.muteSound() : captureAlerts.acknowledgeAll()"
-    >
+    <button type="button" @click="handleAlertAction">
       {{ delayOnly ? "Stop alert sound" : "Acknowledge" }}
     </button>
   </div>

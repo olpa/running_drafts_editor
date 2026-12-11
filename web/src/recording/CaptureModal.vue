@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import StorageStatus from "../usage/StorageStatus.vue";
-import { computed, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import CaptureAlerts from "../alerts/CaptureAlerts.vue";
 import { captureAlertId, useCaptureAlerts } from "../alerts/capture-alerts.ts";
 import { formatClock } from "../shared/format.ts";
@@ -20,6 +20,7 @@ const recording = useApplicationCapture();
 const microphoneAccess = useMicrophoneAccess();
 const alerts = useCaptureAlerts();
 const snapshot = recording.snapshot;
+onBeforeUnmount(recording.clearAlarm);
 const section = computed(() => snapshot.value.sections.at(-1));
 const captureError = computed(() => {
   const current = section.value;
@@ -234,7 +235,7 @@ watch(
                     recording.cueVolumePercent.value > 0
                   "
                   type="button"
-                  @click="alerts.muteSound()"
+                  @click="recording.silenceAlarm()"
                 >
                   Stop alert sound
                 </button>
@@ -254,9 +255,9 @@ watch(
             </section>
             <CaptureAlerts compact :represented-alert-ids="captureError?.alertIds" />
             <CaptureVisibilityWarnings />
+            <AllowanceFeedback />
             <StorageStatus capture />
             <AllowanceStatus duration-only />
-            <AllowanceFeedback />
           </template>
           <template #recovery-actions>
             <button

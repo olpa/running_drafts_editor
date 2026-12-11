@@ -33,6 +33,11 @@ it("steps from a saved upload through the soft limit, hard stop and recovery", a
     await click("Capture until the soft limit");
     expect(view.get("[data-testid=storage-status]").text()).toContain("Storage soft limit reached");
     expect(view.get("[data-testid=storage-status]").text()).toContain("estimated by this browser");
+    const softLimitStatus = view.get("[data-testid=storage-status]").element;
+    expect(
+      view.get(".allowance-feedback").element.compareDocumentPosition(softLimitStatus) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     expect(view.get("[data-testid=secured-through]").text()).toContain("00:10");
     await click("Fill storage and send the next upload");
     expect(view.get("[data-testid=storage-status]").text()).toContain("Storage full");

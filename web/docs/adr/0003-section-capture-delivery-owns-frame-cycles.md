@@ -34,7 +34,7 @@ Use Application -> Project(s) -> Section(s) -> `CaptureAndDelivery`. Only the
 lowest module coordinates Capture and delivery:
 
 - Application owns application lifetime, Account and Application Session rules,
-  and the global Capture-alert collection.
+  and the Capture alarm.
 - A Project owns its identity and ordered Sections.
 - A Section holds its identity, position, Audio Asset identity, and one
   `CaptureAndDelivery` instance. It need not wrap that instance in forwarding
@@ -220,15 +220,14 @@ failing, an Audio Asset sealing attempt failing, an Audio Asset being sealed,
 and an Unrequested Capture stop. Capture-started and Healthy heartbeat are
 independent one-shot cues; Capture-completed additionally requires a clean
 Section outcome. The four unattended-mode failure outcomes described below raise
-Capture alerts instead of playing local one-shot Problem cues. Completion is not
+Capture alerts instead of playing one-shot Problem cues. Completion is not
 merely a report that an Audio Asset reached a sealed state.
 
 Allowance warning is an additional semantic sound role. `ApplicationCapture`
 compares backend-defined storage and duration warning thresholds with semantic
-captured-frame events and monotonic Capture progress; the application-level
-feedback module owns its bounded playback and silence action.
-Each dimension may play independently and overlapping playback is acceptable.
-The warning stops automatically after three seconds, requires no
+captured-frame events and monotonic Capture progress. Each dimension can warn
+independently. The Capture alarm plays one warning loop at a time.
+An allowance cue stops automatically after three seconds, requires no
 acknowledgement, and does not enter the Capture-alert identity collection. For
 now it deliberately reuses the approved Problem sound definition while
 remaining a distinct semantic role so a later sound choice does not change
@@ -290,59 +289,29 @@ Each failed sealing attempt, including a failed user retry after acknowledgement
 raises the sealing alert again. A later successful seal resolves only the
 sealing-failure alert; it does not prove that all recent audio was retained.
 
-## Application-owned Capture alerts
+## Capture alarm
 
-A **Capture alert** exists to bring the user from unattended Capture into an
-attentive state when something may be wrong. Its purpose is to make Capture
-interruption, unsecured audio, or failed finalization or sealing difficult to
-miss so the user looks at the screen and decides what to do. It is not a general
-application notification system, and acknowledgement does not perform recovery.
+The Capture modal shows warnings and errors that may need attention during
+unattended recording. A single alarm can sound even when several boxes are
+visible. It covers late audio uploads, unexpected stops, failures to collect
+final audio or finalize a recording, visibility warnings, and allowance
+warnings. A microphone permission or recorder setup failure before recording
+starts is an inline error.
 
-The application owns one collection of Capture alerts. Only these four
-conditions enter it:
+Capture alerts retain their Section and kind, with a frame identity for an
+overdue upload. Repeated reports for an active identity do not restart the
+sound. Resolving a condition clears only its alert. An overdue frame resolves
+when it is secured, and a sealing failure resolves when the Audio Asset seals.
 
-- `transport-frame-overdue`;
-- `capture-finalization-failed`;
-- `audio-asset-sealing-failed`; and
-- `unrequested-capture-stop`.
+The alarm plays at most one loop. A Problem cue takes precedence over an
+allowance warning, which takes precedence over a visibility warning. An alarm
+control in any box silences the current loop. Silencing keeps the warning and
+error information available. Acknowledge also dismisses the information shown
+by its own control. A new condition can sound again.
 
-Microphone permission or recorder setup failure before Capture begins remains a
-local start error. Authentication, health, project-loading, and other application
-errors do not become Capture alerts.
-
-Each alert has an identity derived from its Section and kind, additionally using
-the frame identity for an overdue frame. Raising an already active identity does
-not duplicate it or restart sound. Several identities, including several causes
-from one Section, may coexist. Resolving a condition removes only its identity.
-An overdue frame resolves when that frame is secured; a sealing failure resolves
-when that Audio Asset seals. Capture finalization failure and Unrequested Capture
-stop remain until acknowledgement because later sealing cannot prove that all
-recent audio was retained.
-
-One application-level Problem sound plays whenever the collection is nonempty.
-It starts on the transition from zero alerts to one, continues unchanged while
-alerts are added or individually resolved, and stops when the last alert resolves,
-the user acknowledges, or the application is disposed. **Acknowledge** clears all
-current alert identities without delivery recovery, confirmation sound, or
-history. A later failure, including another failed retry with the same logical
-identity, raises an alert normally. The application keeps no acknowledgement
-tombstones.
-
-Navigation, unrelated interaction, delivery recovery, sign-in or sign-out,
-ordinary user Stop, completion, and starting another Capture do not acknowledge
-alerts. Alerts remain across application views and Sessions while the page lives.
-Application disposal stops playback as a safety consequence, not as domain
-acknowledgement. The global surface may list each alert or show a generic summary
-while the workflow UI retains specific details; either presentation must make
-acknowledgement and playback failure visible.
-
-The application owns one alert and allowance-feedback state even when it has
-more than one renderer. While the Capture modal is open, Capture alerts,
-**Acknowledge**, allowance feedback, and **Stop warning sound** render inside its
-single dialog. The application shell retains page-level renderers so feedback
-survives modal closure, but makes that copy inert and hidden while the dialog is
-open. The renderers do not duplicate alert state or sound playback, and alert
-feedback does not open a nested dialog.
+Closing Capture stops the alarm and clears its warnings and alerts, including
+after automatic closure. The app shell still shows Account storage status.
+Closing or silencing Capture does not perform audio delivery or recovery.
 
 While retained work remains, the unrequested-stop alert says **Capture stopped.
 Check the recording Section for retained audio and recovery details.** After the
@@ -399,9 +368,8 @@ and application wiring.
 - Normal cues and the repeating Problem sound report independent semantic
   outcomes and may overlap. Avoiding overlap is not an invariant and must not
   motivate a cue queue.
-- A user may intentionally mute the unattended Problem alarm. Capture alerts
-  remain visible and persistent, but the application does not override zero Cue
-  volume for a safety sound.
+- A user may silence the alarm while keeping Capture feedback visible. The
+  application respects zero Cue volume.
 - Capture alerts are deliberately limited to four failures that can arise during
   unattended Capture. They are not a generic notification framework.
 - Storybook remains a review and exploration workbench. Production tests own

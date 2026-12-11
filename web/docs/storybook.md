@@ -106,7 +106,7 @@ visible; they do not perform recovery.
 
 Open **Capture → Allowances → Backend Storage Rejection** and activate **Play
 scenario** in Workbench view. Inspect the healthy frame, warning frame, backend
-rejection, retained pending audio, safe Section error, and global Capture alert.
+rejection, retained pending audio, safe Section error, and Capture alarm.
 Recording and **Retry saving** controls are inactive. **Acknowledge**
 remains usable to stop the Problem sound and clear the alert. Repeat in
 Experience view with **New recording** to review the same state in the production
