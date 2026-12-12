@@ -112,19 +112,12 @@ doubles rather than live credentials.
 
 ## Deployment
 
-The production image is a static Vite build served by a non-root nginx process.
-It accepts only the browser-visible `BACKEND_BASE_URL` at runtime and exposes a
-frontend liveness check at `/health/live`. Build a tagged image with
-`IMAGE_TAG=0.1.0 make image`.
+Caddy serves the static Vite build. Each release includes a public
+`config.js` with the backend origin. See the [deployment guide](deployment/README.md)
+for staging, activation, rollback, and verification.
 
 The first-run footer links to the approved policy files staged for the build.
 See the [product public-page sources and staging instructions](../../running_drafts_product/public-site/README.md).
-
-Host scripts, target environment examples, Compose project names, ports,
-rollout, status, logs, and rollback are documented in
-[`deployment/README.md`](deployment/README.md). The installed host scripts live
-under `/rnotes/RUNNING_DRAFTS_FRONTEND`; neither source nor mutable application
-data is copied there.
 
 ## Application structure
 
