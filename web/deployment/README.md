@@ -40,11 +40,23 @@ The host writes the rotating editor access log to
 
 ## Verify a release
 
+Before activating a release, match the target backend's `TERMS_DATE` to the
+revision date shown in `dist/legal/terms-and-conditions.html`. Publish the
+page and backend setting together.
+
 ```sh
 curl --fail https://drafts-dev.handsfree.vc/health/live
 curl --fail https://drafts-dev.handsfree.vc/config.js
 curl --fail https://drafts-api-dev.handsfree.vc/health/ready
 ```
+
+Open Terms and conditions, Privacy policy, and Impressum from both the
+signed-out landing and the signed-in Projects footer. In a fresh browser
+profile, open the three public URLs directly without signing in.
+
+- `/legal/terms-and-conditions.html`
+- `/legal/privacy-policy.html`
+- `/legal/impressum.html`
 
 Open Projects and a Project detail URL directly and check that a missing
 asset returns 404.

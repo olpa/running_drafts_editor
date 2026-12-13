@@ -5,11 +5,8 @@ import {
   type Router,
   type RouterHistory,
 } from "vue-router";
-import AccountPage from "../session/AccountPage.vue";
 import FirstRunPage from "../session/FirstRunPage.vue";
-import NotFoundPage from "../app/NotFoundPage.vue";
 import PrivateAppShell from "../app/PrivateAppShell.vue";
-import ProjectDetailPage from "../projects/ProjectDetailPage.vue";
 import ProjectListPage from "../projects/ProjectListPage.vue";
 
 const routes: RouteRecordRaw[] = [
@@ -28,7 +25,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: ":projectId",
         name: "project-detail",
-        component: ProjectDetailPage,
+        component: () => import("../projects/ProjectDetailPage.vue"),
         props: true,
       },
     ],
@@ -37,12 +34,14 @@ const routes: RouteRecordRaw[] = [
     path: "/account",
     component: PrivateAppShell,
     meta: { private: true },
-    children: [{ path: "", name: "account", component: AccountPage }],
+    children: [
+      { path: "", name: "account", component: () => import("../session/AccountPage.vue") },
+    ],
   },
   {
     path: "/:pathMatch(.*)*",
     name: "not-found",
-    component: NotFoundPage,
+    component: () => import("../app/NotFoundPage.vue"),
   },
 ];
 

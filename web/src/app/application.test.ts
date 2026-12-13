@@ -288,6 +288,7 @@ describe("application", () => {
   it("retains real queued audio across short-session reauthentication and resumes only for its Account", async () => {
     window.history.replaceState(null, "", "/projects/one?tab=record");
     const { application, root, captures, recordingGateway, backend } = mountApplication();
+    await application.router.isReady();
     await flushPromises();
     expect(testId(root, "usage-summary")).toBeNull();
 
@@ -350,6 +351,7 @@ describe("application", () => {
   it("shows session guidance when reauthentication is required", async () => {
     window.history.replaceState(null, "", "/account");
     const { application, root } = mountApplication();
+    await application.router.isReady();
     await flushPromises();
 
     expect(root.textContent).not.toContain("Session expires");
@@ -618,6 +620,42 @@ describe("application", () => {
     expect(application.router.currentRoute.value.name).toBe("account");
   });
 
+  it.each([
+    ["/", "signedOut"],
+    ["/projects", "signedIn"],
+  ] as const)("shows all three public legal links at %s", async (path, status) => {
+    window.history.replaceState(null, "", path);
+    const authentication = sessionBackend();
+    if (status === "signedOut") authentication.backend.current = status;
+    const { root } = mountApplication({ sessionGateway: authentication.gateway });
+    await flushPromises();
+
+    const links = root.querySelectorAll('footer nav[aria-label="Legal"] a');
+    expect(Array.from(links, (link) => [link.textContent, link.getAttribute("href")])).toEqual([
+      ["Terms and conditions", "/legal/terms-and-conditions.html"],
+      ["Privacy policy", "/legal/privacy-policy.html"],
+      ["Impressum", "/legal/impressum.html"],
+    ]);
+  });
+
+  it("keeps the start-page illustration off Projects while checking the session", async () => {
+    window.history.replaceState(null, "", "/projects");
+    const authentication = sessionBackend();
+    const pending = deferred<CurrentSession>();
+    vi.spyOn(authentication.gateway, "current").mockReturnValue(pending.promise);
+    const { root } = mountApplication({ sessionGateway: authentication.gateway });
+    await flushPromises();
+
+    expect(root.textContent).toContain("Checking your session…");
+    expect(root.querySelector(".recording-workflow img")).toBeNull();
+
+    pending.resolve(session(ACCOUNT_A, 8 * HOUR));
+    await flushPromises();
+
+    expect(testId(root, "project-list-page")).not.toBeNull();
+    expect(root.querySelector(".recording-workflow img")).toBeNull();
+  });
+
   it("reuses the current session when redirecting from the landing", async () => {
     window.history.replaceState(null, "", "/?keep=1&keep=2#notes");
     const authentication = sessionBackend();
@@ -689,7 +727,8 @@ describe("application", () => {
   it("renders unknown paths without bootstrapping private authentication", async () => {
     window.history.replaceState(null, "", "/record?keep=1#fragment");
     const authentication = sessionBackend();
-    const { root } = mountApplication({ sessionGateway: authentication.gateway });
+    const { application, root } = mountApplication({ sessionGateway: authentication.gateway });
+    await application.router.isReady();
     await flushPromises();
 
     expect(testId(root, "page-not-found")).not.toBeNull();
