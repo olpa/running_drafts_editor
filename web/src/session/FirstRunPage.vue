@@ -4,7 +4,8 @@ import LegalFooter from "../app/LegalFooter.vue";
 import ProductHeader from "../app/ProductHeader.vue";
 import { termsUrl } from "../app/policy-links.ts";
 import landingIntro from "./landing-intro.html?raw";
-import recordingWorkflow from "./recording-workflow-variant.png";
+import recordingWorkflowDesktop from "./recording-workflow-desktop.png";
+import recordingWorkflowMobile from "./recording-workflow-mobile.png";
 import { useSession } from "./session.ts";
 
 const session = useSession();
@@ -22,12 +23,15 @@ const [audioSaving, signInCopy] = landingDetails!.split("<!-- sign-in -->");
       <!-- eslint-disable-next-line vue/no-v-html -->
       <div class="landing-copy" v-html="introduction"></div>
       <figure class="recording-workflow">
-        <img
-          :src="recordingWorkflow"
-          width="1536"
-          height="1024"
-          alt="Four panels show a person speaking into a clip-on mic connected to a pocketed phone, Running Drafts saving audio as they speak, an AI agent receiving saved audio through the Running Drafts API, and the person finishing the outline."
-        />
+        <picture>
+          <source media="(min-width: 64rem)" :srcset="recordingWorkflowDesktop" />
+          <img
+            :src="recordingWorkflowMobile"
+            width="900"
+            height="600"
+            alt="Four panels show a person speaking into a clip-on mic connected to a pocketed phone, Running Drafts saving audio as they speak, an AI agent receiving saved audio through the Running Drafts API, and the person finishing the outline."
+          />
+        </picture>
         <figcaption>AI-generated</figcaption>
       </figure>
       <!-- eslint-disable-next-line vue/no-v-html -->
@@ -106,7 +110,6 @@ const [audioSaving, signInCopy] = landingDetails!.split("<!-- sign-in -->");
   position: relative;
   margin: 1.5rem 0 1rem;
 }
-/* Keep the original responsive image sizing unless a resize is explicitly requested. */
 .recording-workflow img {
   display: block;
   width: 100%;
