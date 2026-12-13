@@ -156,6 +156,9 @@ watch([signedIn, recording.hasRetainedWork], ([authenticated, retained]) => {
       </RouterView>
     </div>
   </main>
+  <main v-else-if="session.state.value.status === 'loading'">
+    <p role="status">Checking your session…</p>
+  </main>
   <FirstRunPage v-else />
   <div v-if="startPrompt" v-modal-focus class="start-prompt" @keydown.esc="startPrompt = null">
     <section role="dialog" aria-modal="true" aria-labelledby="start-prompt-title" tabindex="-1">

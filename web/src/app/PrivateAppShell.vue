@@ -21,7 +21,10 @@ const showNavigation = computed(
 
 <template>
   <div
-    :class="{ 'private-app-shell': session.state.value.status === 'signedIn' }"
+    :class="{
+      'private-app-shell':
+        session.state.value.status === 'signedIn' || session.state.value.status === 'loading',
+    }"
     :data-storage-level="storage"
   >
     <ProductHeader v-if="session.state.value.status === 'signedIn'">

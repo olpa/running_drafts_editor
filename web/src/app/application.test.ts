@@ -636,6 +636,24 @@ describe("application", () => {
     ]);
   });
 
+  it("keeps the start-page illustration off Projects while checking the session", async () => {
+    window.history.replaceState(null, "", "/projects");
+    const authentication = sessionBackend();
+    const pending = deferred<CurrentSession>();
+    vi.spyOn(authentication.gateway, "current").mockReturnValue(pending.promise);
+    const { root } = mountApplication({ sessionGateway: authentication.gateway });
+    await flushPromises();
+
+    expect(root.textContent).toContain("Checking your session…");
+    expect(root.querySelector(".recording-workflow img")).toBeNull();
+
+    pending.resolve(session(ACCOUNT_A, 8 * HOUR));
+    await flushPromises();
+
+    expect(testId(root, "project-list-page")).not.toBeNull();
+    expect(root.querySelector(".recording-workflow img")).toBeNull();
+  });
+
   it("reuses the current session when redirecting from the landing", async () => {
     window.history.replaceState(null, "", "/?keep=1&keep=2#notes");
     const authentication = sessionBackend();
