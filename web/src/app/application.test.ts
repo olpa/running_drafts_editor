@@ -288,6 +288,7 @@ describe("application", () => {
   it("retains real queued audio across short-session reauthentication and resumes only for its Account", async () => {
     window.history.replaceState(null, "", "/projects/one?tab=record");
     const { application, root, captures, recordingGateway, backend } = mountApplication();
+    await application.router.isReady();
     await flushPromises();
     expect(testId(root, "usage-summary")).toBeNull();
 
@@ -350,6 +351,7 @@ describe("application", () => {
   it("shows session guidance when reauthentication is required", async () => {
     window.history.replaceState(null, "", "/account");
     const { application, root } = mountApplication();
+    await application.router.isReady();
     await flushPromises();
 
     expect(root.textContent).not.toContain("Session expires");
@@ -725,7 +727,8 @@ describe("application", () => {
   it("renders unknown paths without bootstrapping private authentication", async () => {
     window.history.replaceState(null, "", "/record?keep=1#fragment");
     const authentication = sessionBackend();
-    const { root } = mountApplication({ sessionGateway: authentication.gateway });
+    const { application, root } = mountApplication({ sessionGateway: authentication.gateway });
+    await application.router.isReady();
     await flushPromises();
 
     expect(testId(root, "page-not-found")).not.toBeNull();
