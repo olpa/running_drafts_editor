@@ -14,8 +14,8 @@ export default defineConfig({
         const directory = config.publicDir;
         const publicRoot = resolve(config.root ?? ".", directory || "public");
         const pages = [
-          { label: "Privacy", href: "/rd/legal/privacy-policy.html" },
-          { label: "Terms", href: "/rd/legal/terms-and-conditions.html" },
+          { label: "Terms and conditions", href: "/legal/terms-and-conditions.html" },
+          { label: "Privacy policy", href: "/legal/privacy-policy.html" },
           { label: "Impressum", href: "/legal/impressum.html" },
         ];
         const links =

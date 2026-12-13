@@ -30,7 +30,7 @@ Connections use the Model Context Protocol (MCP). For technical details, see the
 
 ## Deleting your work or closing your account
 
-You can delete a Project in Running Drafts. Download anything you want to keep first. To close your account and delete its Projects, email [info@handsfree.vc](mailto:info@handsfree.vc). Closing your account also stops future Pro charges. See the [Privacy Policy](/rd/legal/privacy-policy.html) for how deletion works.
+You can delete a Project in Running Drafts. Download anything you want to keep first. To close your account and delete its Projects, email [info@handsfree.vc](mailto:info@handsfree.vc). Closing your account also stops future Pro charges. See the [Privacy Policy](/legal/privacy-policy.html) for how deletion works.
 
 ## If we need to restrict access
 
@@ -50,7 +50,7 @@ We put the effective date at the top and email you before material changes take 
 
 Email [info@handsfree.vc](mailto:info@handsfree.vc) for help with your account, a recording, or a payment.
 
-Oleg Parashchenko operates Running Drafts. You can find the address and contact details in the [Impressum](/legal/impressum.html). The [Privacy Policy](/rd/legal/privacy-policy.html) explains how we handle your data.
+Oleg Parashchenko operates Running Drafts. You can find the address and contact details in the [Impressum](/legal/impressum.html). The [Privacy Policy](/legal/privacy-policy.html) explains how we handle your data.
 
 ---
 

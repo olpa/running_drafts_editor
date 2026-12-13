@@ -618,6 +618,24 @@ describe("application", () => {
     expect(application.router.currentRoute.value.name).toBe("account");
   });
 
+  it.each([
+    ["/", "signedOut"],
+    ["/projects", "signedIn"],
+  ] as const)("shows all three public legal links at %s", async (path, status) => {
+    window.history.replaceState(null, "", path);
+    const authentication = sessionBackend();
+    if (status === "signedOut") authentication.backend.current = status;
+    const { root } = mountApplication({ sessionGateway: authentication.gateway });
+    await flushPromises();
+
+    const links = root.querySelectorAll('footer nav[aria-label="Legal"] a');
+    expect(Array.from(links, (link) => [link.textContent, link.getAttribute("href")])).toEqual([
+      ["Terms and conditions", "/legal/terms-and-conditions.html"],
+      ["Privacy policy", "/legal/privacy-policy.html"],
+      ["Impressum", "/legal/impressum.html"],
+    ]);
+  });
+
   it("reuses the current session when redirecting from the landing", async () => {
     window.history.replaceState(null, "", "/?keep=1&keep=2#notes");
     const authentication = sessionBackend();
