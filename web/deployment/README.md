@@ -3,30 +3,27 @@
 ## Development static releases
 
 Caddy serves `drafts-dev.handsfree.vc` from
-`/rnotes/www/running-drafts-dev/current`. Build the editor and put its
-public API configuration in the output directory before staging it. From `web/`:
+`/rnotes/www/running-drafts-dev/current`. From `web/`, build and stage a
+version, then activate it when ready.
 
 ```sh
-npm run build
-printf '%s\n' 'window.__BACKEND_BASE_URL__ = "https://drafts-api-dev.handsfree.vc";' > dist/config.js
-VERSION=0.5.0 deployment/stage-static.sh dist
-VERSION=0.5.0 deployment/activate-static.sh
+DEPLOY_TARGET=dev VERSION=0.5.0 deployment/stage-static.sh
+DEPLOY_TARGET=dev VERSION=0.5.0 deployment/activate-static.sh
 ```
 
-Both scripts default to `DEPLOY_TARGET=dev`. Development versions are copied
-to `/rnotes/www/running-drafts-dev/<version>/`.
+Staging runs the editor build and writes `config.js` with the selected
+environment's public API origin. Both scripts default to `DEPLOY_TARGET=dev`.
+Install the locked Node dependencies with `npm ci` when setting up the checkout
+or when the lockfile changes.
 
 ## Production static releases
 
-Build the editor and set the production API origin in `dist/config.js`.
-Then stage and activate the release from `web/`:
-
 ```sh
-DEPLOY_TARGET=prod VERSION=0.5.0 deployment/stage-static.sh dist
+DEPLOY_TARGET=prod VERSION=0.5.0 deployment/stage-static.sh
 DEPLOY_TARGET=prod VERSION=0.5.0 deployment/activate-static.sh
 ```
 
-Production versions are copied to `/rnotes/www/running-drafts-prod/<version>/`.
+Each release is stored at `/rnotes/www/running-drafts-<target>/<version>/`.
 Production releases can be staged and activated before their Caddy site is
 configured. The scripts do not edit Caddy configuration.
 
@@ -41,8 +38,8 @@ The host writes the rotating editor access log to
 ## Verify a release
 
 Before activating a release, match the target backend's `TERMS_DATE` to the
-revision date shown in `dist/legal/terms-and-conditions.html`. Publish the
-page and backend setting together.
+revision date shown in `legal/terms-and-conditions.html` in the staged release.
+Publish the page and backend setting together.
 
 ```sh
 curl --fail https://drafts-dev.handsfree.vc/health/live
