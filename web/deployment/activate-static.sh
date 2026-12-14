@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+if [[ $# != 0 ]]; then
+    echo "Usage: [DEPLOY_TARGET=dev|prod] VERSION=<version> $0" >&2
+    exit 1
+fi
+
 target=${DEPLOY_TARGET-dev}
 case "$target" in
     dev|prod) site_root=/rnotes/www/running-drafts-$target ;;
