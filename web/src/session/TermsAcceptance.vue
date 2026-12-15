@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
+import { RouterLink, useRoute } from "vue-router";
 import { termsUrl } from "../app/policy-links.ts";
 import { formatDateTime } from "../shared/format.ts";
 import { useSession } from "./session.ts";
 
 const session = useSession();
+const route = useRoute();
 const checked = ref(false);
 const submission = ref<"idle" | "saving" | "saved" | "error">("idle");
 const acceptance = computed(() => {
@@ -56,6 +58,11 @@ async function submit(): Promise<void> {
     </p>
     <p v-if="submission === 'error'" role="alert">
       Could not save your acceptance. Check the box and try again.
+    </p>
+    <p>
+      <RouterLink :to="{ name: 'projects', query: route.query, hash: route.hash }">
+        Go to Projects
+      </RouterLink>
     </p>
   </section>
 </template>

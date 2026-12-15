@@ -1,5 +1,6 @@
 import { defineComponent, provide } from "vue";
 import type { Meta, StoryObj } from "@storybook/vue3-vite";
+import { createMemoryHistory, createRouter, routeLocationKey, routerKey } from "vue-router";
 import type { AccountId } from "./gateway.ts";
 import { resolveProvider } from "./providers.ts";
 import { createSession, sessionKey } from "./session.ts";
@@ -18,6 +19,12 @@ export const RetryAfterFailure: Story = {
     defineComponent({
       components: { TermsAcceptance },
       setup() {
+        const router = createRouter({
+          history: createMemoryHistory(),
+          routes: [{ path: "/projects", name: "projects", component: { template: "<div />" } }],
+        });
+        provide(routerKey, router);
+        provide(routeLocationKey, router.currentRoute.value);
         let attempts = 0;
         const session = createSession(
           {

@@ -555,6 +555,18 @@ describe("application", () => {
     expect(application.router.currentRoute.value.name).toBe("account");
     expect(captures).toHaveLength(0);
     expect(acceptTerms).not.toHaveBeenCalled();
+    const termsProjectsLink = () =>
+      root.querySelector<HTMLAnchorElement>(
+        '[aria-labelledby="account-terms-title"] a[href="/projects"]',
+      )!;
+    expect(termsProjectsLink().textContent?.trim()).toBe("Go to Projects");
+    termsProjectsLink().click();
+    await flushPromises();
+    expect(application.router.currentRoute.value.name).toBe("projects");
+    expect(root.textContent).toContain("Read-only access.");
+    await application.router.push({ name: "account" });
+    await flushPromises();
+
     const checkbox = root.querySelector<HTMLInputElement>("input[type=checkbox]")!;
     checkbox.click();
     await flushPromises();
@@ -577,7 +589,12 @@ describe("application", () => {
     expect(root.querySelector(`time[datetime="${accepted.acceptedAt}"]`)).not.toBeNull();
     expect(button(root, "Accept Terms")).toBeNull();
     expect(captures).toHaveLength(0);
-    await application.router.push("/projects");
+    termsProjectsLink().click();
+    await flushPromises();
+    expect(application.router.currentRoute.value.name).toBe("projects");
+    await application.router.push({ name: "account" });
+    await flushPromises();
+    termsProjectsLink().click();
     await flushPromises();
     await openNewCapture(root);
     expect(captures).toHaveLength(1);
