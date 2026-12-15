@@ -655,6 +655,29 @@ describe("application", () => {
     ]);
   });
 
+  it.each([
+    ["/", "signedOut"],
+    ["/projects", "signedIn"],
+    ["/account", "signedIn"],
+    ["/missing-page", "signedOut"],
+  ] as const)("shows product status above the legal links at %s", async (path, sessionStatus) => {
+    window.history.replaceState(null, "", path);
+    const authentication = sessionBackend();
+    if (sessionStatus === "signedOut") authentication.backend.current = sessionStatus;
+    const { application, root } = mountApplication({ sessionGateway: authentication.gateway });
+    await application.router.isReady();
+    await flushPromises();
+
+    const status = root.querySelector("footer .product-status")!;
+    const legal = root.querySelector('footer nav[aria-label="Legal"]')!;
+    expect(status.textContent).toContain("Running Drafts is a work in progress.");
+    expect(status.textContent).toMatch(
+      /Sharing recordings directly with AI agents is coming\s+soon/,
+    );
+    expect(status.textContent).toContain("download the recordings from Projects");
+    expect(status.compareDocumentPosition(legal) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("keeps the start-page illustration off Projects while checking the session", async () => {
     window.history.replaceState(null, "", "/projects");
     const authentication = sessionBackend();
