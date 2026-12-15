@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import LegalFooter from "../app/LegalFooter.vue";
+import ProductFooter from "../app/ProductFooter.vue";
 import ProductHeader from "../app/ProductHeader.vue";
 import { termsUrl } from "../app/policy-links.ts";
 import landingIntro from "./landing-intro.html?raw";
@@ -72,7 +72,7 @@ const [audioSaving, signInCopy] = landingDetails!.split("<!-- sign-in -->");
         </template>
       </div>
     </main>
-    <LegalFooter class="policies" />
+    <ProductFooter class="policies" />
   </div>
 </template>
 

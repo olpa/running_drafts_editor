@@ -2,7 +2,7 @@
 import { onMounted } from "vue";
 import { RouterLink, useRoute } from "vue-router";
 
-import LegalFooter from "./LegalFooter.vue";
+import ProductFooter from "./ProductFooter.vue";
 import ProductHeader from "./ProductHeader.vue";
 
 const route = useRoute();
@@ -22,7 +22,7 @@ onMounted(() => {
         Go to Projects
       </RouterLink>
     </main>
-    <LegalFooter />
+    <ProductFooter />
   </div>
 </template>
 

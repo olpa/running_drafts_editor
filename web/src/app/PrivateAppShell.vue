@@ -5,7 +5,7 @@ import { useProjects } from "../projects/projects.ts";
 import { storageLevel, useUsage } from "../usage/usage.ts";
 import { useSession } from "../session/session.ts";
 import AccountMenu from "./AccountMenu.vue";
-import LegalFooter from "./LegalFooter.vue";
+import ProductFooter from "./ProductFooter.vue";
 import ProductHeader from "./ProductHeader.vue";
 import SeedApp from "./SeedApp.vue";
 
@@ -38,7 +38,7 @@ const showNavigation = computed(
       </template>
     </ProductHeader>
     <SeedApp />
-    <LegalFooter v-if="session.state.value.status === 'signedIn'" />
+    <ProductFooter v-if="session.state.value.status === 'signedIn'" />
   </div>
 </template>
 
