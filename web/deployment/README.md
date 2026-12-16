@@ -18,6 +18,19 @@ or when the lockfile changes.
 
 ## Production static releases
 
+Promote a tested development release using its version.
+
+```sh
+VERSION=0.5.0 deployment/promote-dev-to-prod.sh
+DEPLOY_TARGET=prod VERSION=0.5.0 deployment/activate-static.sh
+```
+
+Promotion verifies the copied files and generates the production `config.js`.
+It leaves activation to the second command and refuses to replace an existing
+production version.
+
+To build a production release directly from the checkout, use:
+
 ```sh
 DEPLOY_TARGET=prod VERSION=0.5.0 deployment/stage-static.sh
 DEPLOY_TARGET=prod VERSION=0.5.0 deployment/activate-static.sh
