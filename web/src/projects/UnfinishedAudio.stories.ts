@@ -53,6 +53,7 @@ const Review = defineComponent({
       createProjects(
         {
           renameProject: unused,
+          renameSection: unused,
           deleteProject: unused,
           listProjects: unused,
           getProjectDetail: unused,
@@ -89,6 +90,7 @@ const Review = defineComponent({
     return () =>
       h("ol", { style: { listStyle: "none", padding: 0, maxWidth: "42rem" } }, [
         h(ProjectSectionCard, {
+          projectId: "project",
           section: { id: "section", position: 0, audioAsset: initial },
           serverTime:
             scenario === "eligible" || scenario === "confirmationFailed" ? eligible : recent,

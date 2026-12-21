@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, useId } from "vue";
+import { computed, onBeforeUnmount, ref, useId, useTemplateRef } from "vue";
 import { describeDuration, formatDateTime } from "../shared/format.ts";
+import { useTitleRename } from "./title-rename.ts";
 import type { SectionSummary } from "./gateway.ts";
 import { useProjects } from "./projects.ts";
 import { withSectionActionFocus } from "./section-action-focus.ts";
 import SectionAudioPlayer from "./SectionAudioPlayer.vue";
 
-const props = defineProps<{ section: SectionSummary; serverTime: string }>();
+const props = defineProps<{ projectId: string; section: SectionSummary; serverTime: string }>();
 const projects = useProjects();
 const resolution = projects.createAssetResolution({
   audioAsset: props.section.audioAsset,
@@ -31,6 +32,9 @@ const actions = ref<globalThis.HTMLButtonElement | null>(null);
 const actionsOpen = ref(false);
 const actionsId = useId();
 const empty = computed(() => asset.value.frameCount === 0);
+const canDownload = computed(
+  () => !unavailable.value && asset.value.isSealed !== false && !empty.value,
+);
 const duration = computed(() =>
   empty.value ? null : describeDuration(asset.value.observedDurationMs),
 );
@@ -88,7 +92,41 @@ function activate(event: globalThis.MouseEvent): Promise<void> | void {
   );
 }
 
-onBeforeUnmount(resolution.dispose);
+const sectionTitle = computed(() => props.section.title ?? `Section ${props.section.position + 1}`);
+const titleErrorId = useId();
+const titleFieldId = useId();
+
+const titleField = useTemplateRef<globalThis.HTMLTextAreaElement>("titleField");
+const {
+  renameOpen,
+  draftTitle,
+  savingTitle,
+  titleError,
+  invalidTitle,
+  renameBlocked,
+  renameAnnouncement,
+  clearTitleError,
+  resetRename,
+  openRename,
+  cancelRename,
+  saveTitle,
+} = useTitleRename({
+  resource: "Section",
+  field: titleField,
+  title: () => sectionTitle.value,
+  authorize: projects.authorizeWrite,
+  save: (title, signal) => projects.renameSection(props.projectId, props.section.id, title, signal),
+  focusTarget: () => actions.value ?? heading.value,
+});
+function activateRename(): void {
+  closeActions(true);
+  void openRename();
+}
+
+onBeforeUnmount(() => {
+  resetRename();
+  resolution.dispose();
+});
 </script>
 
 <template>
@@ -101,7 +139,48 @@ onBeforeUnmount(resolution.dispose);
     :data-seal-reason="asset.sealReason ?? (open ? 'open' : undefined)"
   >
     <div class="section-heading">
-      <h2 ref="heading" class="section-title" tabindex="-1">Section {{ section.position + 1 }}</h2>
+      <h2
+        ref="heading"
+        class="section-title"
+        :class="{ 'screen-reader-text': renameOpen }"
+        tabindex="-1"
+      >
+        {{ sectionTitle }}
+      </h2>
+      <form v-if="renameOpen" class="rename-form" @submit.prevent="saveTitle">
+        <label :for="titleFieldId" class="screen-reader-text">Section title</label>
+        <textarea
+          :id="titleFieldId"
+          ref="titleField"
+          v-model="draftTitle"
+          rows="1"
+          :readonly="savingTitle"
+          :aria-invalid="invalidTitle || undefined"
+          :aria-describedby="titleError || renameBlocked ? titleErrorId : undefined"
+          @input="clearTitleError"
+          @keydown.enter.exact.prevent="saveTitle"
+        />
+        <div
+          v-if="titleError || renameBlocked"
+          :id="titleErrorId"
+          class="rename-error"
+          role="alert"
+        >
+          <p v-if="renameBlocked === 'signIn'">Your session has expired.</p>
+          <p v-else-if="renameBlocked === 'unavailable'">This section is unavailable.</p>
+          <p v-else>{{ titleError }}</p>
+          <a v-if="renameBlocked === 'signIn' && signInUrl" :href="signInUrl">Sign in</a>
+        </div>
+        <div class="rename-actions">
+          <button type="submit" class="primary" :disabled="savingTitle || !!renameBlocked">
+            Save
+          </button>
+          <button type="button" @click="cancelRename">Cancel</button>
+        </div>
+      </form>
+      <p class="screen-reader-text" role="status" data-testid="section-rename-announcement">
+        {{ renameAnnouncement }}
+      </p>
       <p v-if="!unavailable" class="section-metadata">
         <template v-if="duration">
           <span aria-hidden="true">{{ duration.clock }} · </span>
@@ -115,10 +194,10 @@ onBeforeUnmount(resolution.dispose);
       class="row-player"
       :audio-asset-id="asset.id"
       :frame-count="asset.frameCount"
-      :section-number="section.position + 1"
+      :section-title="sectionTitle"
     />
     <div
-      v-if="!unavailable && asset.isSealed !== false && !empty"
+      v-if="canDownload || !renameBlocked"
       class="section-actions"
       @focusout="handleActionsFocusOut"
       @keydown.esc.stop="closeActions(true)"
@@ -126,7 +205,7 @@ onBeforeUnmount(resolution.dispose);
       <button
         ref="actions"
         type="button"
-        :aria-label="`Actions for Section ${section.position + 1}`"
+        :aria-label="`Actions for ${sectionTitle}`"
         :aria-expanded="actionsOpen"
         :aria-controls="actionsId"
         @click="actionsOpen = !actionsOpen"
@@ -134,7 +213,11 @@ onBeforeUnmount(resolution.dispose);
         <span aria-hidden="true">⋮</span>
       </button>
       <div v-show="actionsOpen" :id="actionsId" class="actions-popup">
+        <button v-if="!renameBlocked" type="button" :disabled="renameOpen" @click="activateRename">
+          Rename
+        </button>
         <a
+          v-if="canDownload"
           data-testid="audio-download"
           :href="projects.audioDownloadUrl(asset.id)"
           @click="activateDownload"
@@ -204,6 +287,45 @@ onBeforeUnmount(resolution.dispose);
   min-width: 0;
   padding-inline-start: 0.25rem;
 }
+.rename-form {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.rename-form textarea {
+  width: 100%;
+  min-height: 48px;
+  padding: 0.25rem 0.4rem;
+  field-sizing: content;
+  resize: vertical;
+  font-family: inherit;
+}
+.rename-form textarea[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+.rename-error {
+  padding: 0.65rem 0.8rem;
+  border-inline-start: 3px solid var(--danger);
+  border-radius: 4px;
+  background: #fff1f0;
+  color: #861c1c;
+}
+.rename-error p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.rename-error a {
+  display: inline-block;
+  margin-top: 0.35rem;
+}
+.rename-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.rename-actions button {
+  min-height: 48px;
+}
 .section-title {
   margin: 0;
   font-size: 1rem;
@@ -240,7 +362,7 @@ onBeforeUnmount(resolution.dispose);
   position: relative;
   grid-area: 1 / 3;
 }
-.section-actions button {
+.section-actions > button {
   width: 100%;
   min-height: 48px;
   padding: 0;
@@ -258,7 +380,8 @@ onBeforeUnmount(resolution.dispose);
   background: var(--panel);
   box-shadow: var(--shadow);
 }
-.actions-popup a {
+.actions-popup a,
+.actions-popup button {
   display: flex;
   align-items: center;
   min-height: 44px;
@@ -267,8 +390,16 @@ onBeforeUnmount(resolution.dispose);
   color: var(--accent-dark);
   text-decoration: none;
 }
+.actions-popup button {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font: inherit;
+}
 .actions-popup a:hover,
-.actions-popup a:focus-visible {
+.actions-popup a:focus-visible,
+.actions-popup button:hover:enabled,
+.actions-popup button:focus-visible {
   background: #e8f1ff;
 }
 .unfinished {

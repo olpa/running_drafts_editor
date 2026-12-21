@@ -26,7 +26,7 @@ const PlayerProvider = defineComponent({
       h(SectionAudioPlayer, {
         audioAssetId: "storybook-audio-asset",
         frameCount: 720,
-        sectionNumber: 1,
+        sectionTitle: "Section 1",
       });
   },
 });
@@ -94,6 +94,9 @@ function storyGateway(id: number): ProjectsGateway {
   };
   return {
     renameProject: unused,
+    renameSection: async () => {
+      throw new Error("Unexpected section rename");
+    },
     deleteProject: async () => {
       throw new Error("Unexpected Project deletion");
     },

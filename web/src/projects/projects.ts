@@ -24,6 +24,12 @@ export interface Projects {
   authorizeWrite(): boolean;
   deleteProject(projectId: string): Promise<boolean>;
   renameProject(projectId: string, title: string, signal: AbortSignal): Promise<boolean>;
+  renameSection(
+    projectId: string,
+    sectionId: string,
+    title: string,
+    signal: AbortSignal,
+  ): Promise<boolean>;
   clearDetail(): void;
   /** Forget all Account-owned data, for example when the Account signs out. */
   clear(): void;
@@ -132,6 +138,38 @@ export function createProjects(
           ),
         };
       }
+      return true;
+    },
+    async renameSection(projectId, sectionId, title, signal) {
+      const generation = accountGeneration;
+      const section = await gateway.renameSection(projectId, sectionId, title, signal);
+      const current = detail.value;
+      const savedTitle = section.title;
+      if (
+        signal.aborted ||
+        generation !== accountGeneration ||
+        section.id !== sectionId ||
+        savedTitle == null ||
+        current.kind !== "ready" ||
+        current.value.id !== projectId ||
+        !current.value.document.sections.some(({ id }) => id === sectionId)
+      )
+        return false;
+
+      // A project read started before the rename may still hold the old title.
+      detailGeneration++;
+      detail.value = {
+        kind: "ready",
+        value: {
+          ...current.value,
+          document: {
+            ...current.value.document,
+            sections: current.value.document.sections.map((item) =>
+              item.id === sectionId ? { ...item, title: savedTitle } : item,
+            ),
+          },
+        },
+      };
       return true;
     },
     async deleteProject(projectId) {

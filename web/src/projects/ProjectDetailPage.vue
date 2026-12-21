@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { storageLevel, useUsage } from "../usage/usage.ts";
-import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch, watchEffect } from "vue";
+import { computed, onBeforeUnmount, ref, useTemplateRef, watch, watchEffect } from "vue";
 import {
   onBeforeRouteLeave,
   onBeforeRouteUpdate,
@@ -12,6 +12,7 @@ import { modalFocus as vModalFocus } from "../recording/modal-focus.ts";
 import { useSession } from "../session/session.ts";
 import { ApiError, isTermsAcceptanceRequired } from "../shared/http.ts";
 import { useProjects } from "./projects.ts";
+import { useTitleRename } from "./title-rename.ts";
 import ProjectSectionCard from "./ProjectSectionCard.vue";
 
 const props = defineProps<{ projectId: string }>();
@@ -81,33 +82,30 @@ const projectsLocation = computed(() => ({
 }));
 
 const detail = projects.detail;
-const renameOpen = ref(false);
-const draftTitle = ref("");
-const savingTitle = ref(false);
-const titleError = ref("");
-const invalidTitle = ref(false);
-const renameBlocked = ref<"signIn" | "unavailable" | null>(null);
-const renameAnnouncement = ref("");
-const renameAction = useTemplateRef("renameAction");
-const titleField = useTemplateRef("titleField");
-let renameRequest: InstanceType<typeof globalThis.AbortController> | undefined;
-let hintTimeout: ReturnType<typeof globalThis.setTimeout> | undefined;
-
-function clearTitleError(): void {
-  globalThis.clearTimeout(hintTimeout);
-  titleError.value = "";
-  invalidTitle.value = false;
-}
-
-function resetRename(): void {
-  renameRequest = undefined;
-  renameOpen.value = false;
-  draftTitle.value = "";
-  savingTitle.value = false;
-  clearTitleError();
-  renameAnnouncement.value = "";
-}
-
+const headingElement = useTemplateRef("headingElement");
+const renameAction = useTemplateRef<globalThis.HTMLButtonElement>("renameAction");
+const titleField = useTemplateRef<globalThis.HTMLTextAreaElement>("titleField");
+const {
+  renameOpen,
+  draftTitle,
+  savingTitle,
+  titleError,
+  invalidTitle,
+  renameBlocked,
+  renameAnnouncement,
+  clearTitleError,
+  resetRename,
+  openRename,
+  cancelRename,
+  saveTitle,
+} = useTitleRename({
+  resource: "Project",
+  field: titleField,
+  title: () => (detail.value.kind === "ready" ? detail.value.value.title : ""),
+  authorize: () => detail.value.kind === "ready" && projects.authorizeWrite(),
+  save: (title, signal) => projects.renameProject(props.projectId, title, signal),
+  focusTarget: () => renameAction.value ?? headingElement.value,
+});
 watch(
   () => route.fullPath,
   () => {
@@ -118,72 +116,6 @@ watch(
 );
 onBeforeUnmount(resetRename);
 
-async function openRename(): Promise<void> {
-  if (detail.value.kind !== "ready" || !projects.authorizeWrite()) return;
-  draftTitle.value = detail.value.value.title;
-  renameAnnouncement.value = "";
-  renameOpen.value = true;
-  await nextTick();
-  titleField.value?.focus();
-  titleField.value?.select();
-}
-
-async function closeRename(): Promise<void> {
-  resetRename();
-  await nextTick();
-  (renameAction.value ?? headingElement.value)?.focus({ preventScroll: true });
-}
-
-function cancelRename(): void {
-  renameRequest?.abort();
-  void closeRename();
-}
-
-async function saveTitle(): Promise<void> {
-  if (!renameOpen.value || savingTitle.value || renameBlocked.value || !projects.authorizeWrite())
-    return;
-  clearTitleError();
-  const request = new globalThis.AbortController();
-  renameRequest = request;
-  savingTitle.value = true;
-  renameAnnouncement.value = "Saving…";
-  try {
-    const saved = await projects.renameProject(
-      props.projectId,
-      draftTitle.value,
-      globalThis.AbortSignal.any([request.signal, globalThis.AbortSignal.timeout(60_000)]),
-    );
-    if (renameRequest !== request) return;
-    if (!saved) throw new Error("Project rename could not be confirmed");
-    const closing = closeRename();
-    renameAnnouncement.value = "Project renamed.";
-    await closing;
-  } catch (error) {
-    if (renameRequest !== request) return;
-    renameAnnouncement.value = "";
-    if (error instanceof ApiError && error.status === 401) {
-      renameBlocked.value = "signIn";
-    } else if (error instanceof ApiError && error.status === 404) {
-      renameBlocked.value = "unavailable";
-    } else if (error instanceof ApiError && [400, 422].includes(error.status)) {
-      invalidTitle.value = true;
-      titleError.value = "Enter a title with 1 to 200 characters and no control characters.";
-      if (error.problem?.detail) titleError.value += ` ${error.problem.detail}`;
-    } else {
-      titleError.value = "Couldn’t confirm the new title. Try again.";
-      hintTimeout = globalThis.setTimeout(clearTitleError, 6_000);
-    }
-    await nextTick();
-    if (renameRequest === request) titleField.value?.focus();
-  } finally {
-    if (renameRequest === request) {
-      renameRequest = undefined;
-      savingTitle.value = false;
-    }
-  }
-}
-
-const headingElement = useTemplateRef("headingElement");
 const heading = computed(() => {
   if (renameBlocked.value === "signIn") return "Sign in to view this Project";
   if (renameBlocked.value === "unavailable") return "Project not found";
@@ -310,6 +242,7 @@ const storageFull = computed(() => storageLevel(usage?.snapshot.value) === "full
           <ProjectSectionCard
             v-for="section in detail.value.document.sections"
             :key="section.audioAsset.id"
+            :project-id="detail.value.id"
             :section="section"
             :server-time="detail.value.serverTime"
           />

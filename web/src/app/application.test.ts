@@ -166,6 +166,9 @@ function mountApplication(
     recordingGateway,
     projectsGateway: {
       renameProject,
+      renameSection: async () => {
+        throw new Error("Unexpected section rename");
+      },
       deleteProject,
       listProjects: async () => [],
       getProjectDetail: async (projectId) => ({
@@ -496,6 +499,9 @@ describe("application", () => {
     const { application, root, captures } = mountApplication({
       sessionGateway: gateway,
       projectsGateway: {
+        renameSection: async () => {
+          throw new Error("Unexpected section rename");
+        },
         listProjects: async () => [],
         getProjectDetail: async (id) => ({
           id,
@@ -852,6 +858,9 @@ describe("application", () => {
     };
     const { root } = mountApplication({
       projectsGateway: {
+        renameSection: async () => {
+          throw new Error("Unexpected section rename");
+        },
         renameProject: async () => {
           throw new Error("Unexpected Project rename");
         },
@@ -929,6 +938,9 @@ describe("application", () => {
     window.history.replaceState(null, "", "/projects/not-a-uuid");
     const { root } = mountApplication({
       projectsGateway: {
+        renameSection: async () => {
+          throw new Error("Unexpected section rename");
+        },
         renameProject: async () => {
           throw new Error("Unexpected Project rename");
         },
@@ -1005,6 +1017,9 @@ describe("application", () => {
     };
     const { root, holdMicrophonePermission } = mountApplication({
       projectsGateway: {
+        renameSection: async () => {
+          throw new Error("Unexpected section rename");
+        },
         renameProject: async () => {
           throw new Error("Unexpected Project rename");
         },

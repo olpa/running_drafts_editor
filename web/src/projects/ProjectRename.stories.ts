@@ -60,6 +60,9 @@ const Review = defineComponent({
           if (id !== projectId) return unexpected();
           return project;
         },
+        async renameSection() {
+          throw new Error("Unexpected section rename");
+        },
         async renameProject(id, title, signal) {
           if (id !== projectId) return unexpected();
           await new Promise((resolve) => setTimeout(resolve, 900));

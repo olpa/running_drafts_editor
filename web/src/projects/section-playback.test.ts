@@ -11,6 +11,9 @@ import {
 
 function gateway(overrides: Partial<ProjectsGateway> = {}): ProjectsGateway {
   return {
+    renameSection: async () => {
+      throw new Error("Unexpected section rename");
+    },
     renameProject: async () => {
       throw new Error("Unexpected Project rename");
     },
