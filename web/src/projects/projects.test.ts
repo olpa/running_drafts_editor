@@ -17,6 +17,9 @@ const listItem = { ...detail, observedDurationMs: 0 };
 
 function fakeGateway(overrides: Partial<ProjectsGateway> = {}): ProjectsGateway {
   return {
+    renameSection: async () => {
+      throw new Error("Unexpected section rename");
+    },
     renameProject: async () => {
       throw new Error("Unexpected Project rename");
     },
@@ -64,6 +67,43 @@ describe("Projects module", () => {
       value: [other, { ...listItem, title: renamed.title, updatedAt: renamed.updatedAt }],
     });
     expect(projects.detail.value).toEqual({ kind: "ready", value: renamed });
+  });
+
+  it("merges the canonical section title without replacing the audio snapshot", async () => {
+    const section = {
+      id: "section",
+      position: 0,
+      title: null,
+      audioAsset: {
+        id: "asset",
+        createdAt: "now",
+        updatedAt: "now",
+        mediaType: "audio/webm;codecs=opus",
+        isSealed: false,
+        sealReason: null,
+        frameCount: 2,
+        observedDurationMs: 2000,
+        storedBytes: 100,
+      },
+    };
+    const projects = createProjects(
+      fakeGateway({
+        getProjectDetail: async () => ({ ...detail, document: { sections: [section] } }),
+        renameSection: async () => ({
+          ...section,
+          title: "First Draft",
+          audioAsset: { ...section.audioAsset, frameCount: 1 },
+        }),
+      }),
+    );
+    await projects.loadProject(projectId);
+    await expect(
+      projects.renameSection(projectId, section.id, " First Draft ", new AbortController().signal),
+    ).resolves.toBe(true);
+    expect(projects.detail.value).toEqual({
+      kind: "ready",
+      value: { ...detail, document: { sections: [{ ...section, title: "First Draft" }] } },
+    });
   });
 
   it.each(["cancel", "account change"] as const)("ignores a response after %s", async (reason) => {

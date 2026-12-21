@@ -6,6 +6,9 @@ import SectionAudioPlayer from "./SectionAudioPlayer.vue";
 
 function gateway(resolvePlaybackUrl = vi.fn(async () => "/snapshot/1")): ProjectsGateway {
   return {
+    renameSection: async () => {
+      throw new Error("Unexpected section rename");
+    },
     renameProject: async () => {
       throw new Error("Unexpected Project rename");
     },
@@ -32,7 +35,7 @@ describe("Section audio player", () => {
   it("does not create a media source or request playback before explicit activation", async () => {
     const resolve = vi.fn(async () => "/snapshot/1");
     const wrapper = mount(SectionAudioPlayer, {
-      props: { audioAssetId: "asset", frameCount: 20, sectionNumber: 2 },
+      props: { audioAssetId: "asset", frameCount: 20, sectionTitle: "Section 2" },
       global: { provide: { [projectsKey as symbol]: createProjects(gateway(resolve)) } },
     });
 
@@ -44,7 +47,7 @@ describe("Section audio player", () => {
   it("shows the zero-frame explanation without offering activation", () => {
     const resolve = vi.fn(async () => "/snapshot/1");
     const wrapper = mount(SectionAudioPlayer, {
-      props: { audioAssetId: "asset", frameCount: 0, sectionNumber: 1 },
+      props: { audioAssetId: "asset", frameCount: 0, sectionTitle: "Section 1" },
       global: { provide: { [projectsKey as symbol]: createProjects(gateway(resolve)) } },
     });
 

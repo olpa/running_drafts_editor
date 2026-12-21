@@ -31,6 +31,9 @@ function setup(initial = asset, sharedProjects?: Projects) {
   }));
   const confirmEnded = vi.fn(async () => initial);
   const gateway = {
+    renameSection: async () => {
+      throw new Error("Unexpected section rename");
+    },
     renameProject: async () => {
       throw new Error("Unexpected Project rename");
     },
@@ -47,7 +50,11 @@ function setup(initial = asset, sharedProjects?: Projects) {
     sharedProjects ??
     createProjects(gateway, undefined, { signInUrl: () => "/auth/login/provider" });
   const wrapper = mount(ProjectSectionCard, {
-    props: { section: { id: "section", position: 0, audioAsset: initial }, serverTime: recent },
+    props: {
+      projectId: "project",
+      section: { id: "section", position: 0, audioAsset: initial },
+      serverTime: recent,
+    },
     global: { provide: { [projectsKey as symbol]: projects } },
     attachTo: document.body,
   });
@@ -55,6 +62,53 @@ function setup(initial = asset, sharedProjects?: Projects) {
 }
 
 describe("Project Section card", () => {
+  it("uses the displayed title in the inline rename flow and audio label", async () => {
+    const { wrapper, projects } = setup();
+    const rename = vi.spyOn(projects, "renameSection").mockResolvedValue(true);
+    const actions = wrapper.get('button[aria-label="Actions for Section 1"]');
+    await actions.trigger("click");
+    expect(wrapper.find("[data-testid=audio-download]").exists()).toBe(false);
+    await wrapper.get(".actions-popup button").trigger("click");
+    const field = wrapper.get("textarea");
+    expect(field.element.value).toBe("Section 1");
+    await field.setValue("First Draft");
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+
+    expect(rename).toHaveBeenCalledWith("project", "section", "First Draft", expect.anything());
+    expect(wrapper.find("form").exists()).toBe(false);
+    expect(document.activeElement).toBe(actions.element);
+    await wrapper.setProps({
+      section: { id: "section", position: 0, title: "First Draft", audioAsset: asset },
+    });
+    expect(wrapper.get("h2").text()).toBe("First Draft");
+    expect(actions.attributes("aria-label")).toBe("Actions for First Draft");
+    expect(wrapper.find('[aria-label="Play audio for First Draft"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it("keeps the draft and marks the field invalid when the backend rejects a title", async () => {
+    const { wrapper, projects } = setup();
+    vi.spyOn(projects, "renameSection").mockRejectedValue(new ApiError("PATCH", "/section", 422));
+    const actions = wrapper.get('button[aria-label="Actions for Section 1"]');
+    await actions.trigger("click");
+    expect(wrapper.find("[data-testid=audio-download]").exists()).toBe(false);
+    await wrapper.get(".actions-popup button").trigger("click");
+    const field = wrapper.get("textarea");
+    await field.setValue(" ");
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+
+    expect(field.element.value).toBe(" ");
+    expect(field.attributes("aria-invalid")).toBe("true");
+    expect(wrapper.get(".rename-error").text()).toContain("Enter a title with 1 to 200 characters");
+    expect(document.activeElement).toBe(field.element);
+    await wrapper.get('.rename-actions button[type="button"]').trigger("click");
+    expect(wrapper.find("form").exists()).toBe(false);
+    expect(wrapper.get("h2").text()).toBe("Section 1");
+    wrapper.unmount();
+  });
+
   it("leaves the player mounted and uses just the asset read on recheck", async () => {
     const { wrapper, gateway } = setup();
     const player = wrapper.getComponent(SectionAudioPlayer).element;
@@ -92,7 +146,7 @@ describe("Project Section card", () => {
     await flushPromises();
     expect(gateway.confirmEnded).toHaveBeenCalledWith("asset", 0);
     expect(wrapper.attributes("data-seal-reason")).toBe("user_resolved");
-    expect(wrapper.get('[role="status"]').text()).toBe("Recording sealed.");
+    expect(wrapper.get(".seal-announcement").text()).toBe("Recording sealed.");
     expect(document.activeElement).toBe(wrapper.get("h2").element);
     expect(wrapper.find("[data-testid=audio-download]").exists()).toBe(false);
     wrapper.unmount();
@@ -186,7 +240,7 @@ describe("Project Section card", () => {
     await wrapper.get(".unfinished button").trigger("click");
     await flushPromises();
     expect(wrapper.get('[role="alert"]').text()).toBe("This audio is no longer available");
-    expect(wrapper.find("button").exists()).toBe(false);
+    expect(wrapper.find(".unfinished button").exists()).toBe(false);
     expect(wrapper.findComponent(SectionAudioPlayer).exists()).toBe(false);
     expect(wrapper.find("[data-testid=audio-download]").exists()).toBe(false);
     wrapper.unmount();

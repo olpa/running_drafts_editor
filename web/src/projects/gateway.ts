@@ -4,6 +4,7 @@ import type { AudioAssetSummary, ProjectSummary } from "../shared/project-types.
 export interface SectionSummary {
   id: string;
   position: number;
+  title?: string | null;
   audioAsset: AudioAssetSummary;
 }
 
@@ -31,6 +32,12 @@ export interface ProjectsGateway {
   listProjects(): Promise<ProjectListItem[]>;
   deleteProject(projectId: string): Promise<void>;
   renameProject(projectId: string, title: string, signal: AbortSignal): Promise<ProjectSummary>;
+  renameSection(
+    projectId: string,
+    sectionId: string,
+    title: string,
+    signal: AbortSignal,
+  ): Promise<SectionSummary>;
   getProjectDetail(projectId: string): Promise<ProjectDetail>;
   getAudioAsset(audioAssetId: string): Promise<AudioAssetRead>;
   confirmEnded(audioAssetId: string, frameCount: number): Promise<AudioAssetSummary>;
@@ -75,6 +82,16 @@ export function createProjectsGateway(
         body: JSON.stringify({ title }),
         signal,
       }),
+    renameSection: (projectId, sectionId, title, signal) =>
+      detailApi.json(
+        "PATCH",
+        `/projects/${encodeURIComponent(projectId)}/sections/${encodeURIComponent(sectionId)}`,
+        {
+          headers: jsonHeaders(),
+          body: JSON.stringify({ title }),
+          signal,
+        },
+      ),
     getProjectDetail: (projectId) => api.json("GET", `/projects/${encodeURIComponent(projectId)}`),
     getAudioAsset: (id) => detailApi.json("GET", `/audio-assets/${encodeURIComponent(id)}`),
     confirmEnded: (id, frameCount) =>

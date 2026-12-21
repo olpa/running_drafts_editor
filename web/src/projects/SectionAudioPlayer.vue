@@ -11,7 +11,7 @@ import { useProjects } from "./projects.ts";
 const props = defineProps<{
   audioAssetId: string;
   frameCount: number;
-  sectionNumber: number;
+  sectionTitle: string;
 }>();
 
 const playback = useProjects().createPlayback(props.audioAssetId);
@@ -64,7 +64,7 @@ onBeforeUnmount(() => playback.dispose());
       v-else-if="!state.activated"
       type="button"
       class="play-audio"
-      :aria-label="`Play audio for Section ${sectionNumber}`"
+      :aria-label="`Play audio for ${sectionTitle}`"
       @click="playback.activate()"
     >
       Play
