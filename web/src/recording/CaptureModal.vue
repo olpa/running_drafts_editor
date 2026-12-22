@@ -346,7 +346,7 @@ watch(
   max-height: calc(100vh - 2rem);
   padding: 1.5rem;
   overflow: auto;
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--panel);
   box-shadow: var(--shadow);
 }

@@ -56,6 +56,7 @@ function duration(value: number): string {
           </p>
           <progress
             aria-label="Stored audio"
+            :data-storage-level="storageLevel(snapshot)"
             :value="Math.min(snapshot.audioStorage.usedBytes, snapshot.audioStorage.limitBytes)"
             :max="Math.max(1, snapshot.audioStorage.limitBytes)"
           />
@@ -124,6 +125,12 @@ function duration(value: number): string {
 }
 .usage-summary dd {
   margin: 0;
+}
+progress[data-storage-level="soft"] {
+  accent-color: var(--warning-indicator);
+}
+progress[data-storage-level="full"] {
+  accent-color: var(--danger-indicator);
 }
 .usage-refresh-problem {
   margin: 0.6rem 0 0;

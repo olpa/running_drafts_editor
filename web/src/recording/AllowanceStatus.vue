@@ -63,8 +63,8 @@ function time(value: number): string {
   gap: 0.35rem;
   padding: 0.75rem 1rem;
   margin-bottom: 1rem;
-  border-left: 4px solid #a16207;
-  background: #fffbeb;
-  color: #713f12;
+  border-left: 4px solid var(--warning-indicator);
+  background: var(--warning-surface);
+  color: var(--warning);
 }
 </style>

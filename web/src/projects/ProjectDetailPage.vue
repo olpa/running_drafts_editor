@@ -380,8 +380,8 @@ h1 {
   padding: 0.65rem 0.8rem;
   border-inline-start: 3px solid var(--danger);
   border-radius: 4px;
-  background: #fff1f0;
-  color: #861c1c;
+  background: var(--danger-surface);
+  color: var(--danger);
 }
 .rename-error p {
   margin: 0;
@@ -418,7 +418,7 @@ h1 {
   gap: 0.5rem;
   min-height: 48px;
   padding: 0.5rem 0.9rem;
-  border: 1px solid #aabfdb;
+  border: 1px solid var(--control-border);
   border-radius: 6px;
   background: var(--panel);
   color: var(--accent-dark);
@@ -427,7 +427,7 @@ h1 {
 }
 .back-link:hover {
   border-color: var(--accent-dark);
-  background: #e8f1ff;
+  background: var(--surface-subtle);
 }
 .back-link span {
   font-size: 1.25em;
@@ -459,7 +459,7 @@ h1 {
 .route-skeleton span {
   height: 5rem;
   border-radius: 8px;
-  background: #eef2f7;
+  background: var(--surface-subtle);
 }
 .delete-project {
   justify-self: start;
@@ -473,7 +473,7 @@ h1 {
   display: grid;
   place-items: center;
   padding: 1rem;
-  background: rgb(15 23 42 / 65%);
+  background: rgb(32 46 39 / 65%);
 }
 .delete-dialog {
   width: min(100%, 28rem);
@@ -497,7 +497,7 @@ h1 {
   min-height: 48px;
 }
 .danger-action {
-  color: #a32121;
+  color: var(--danger);
   border-color: currentColor;
 }
 </style>

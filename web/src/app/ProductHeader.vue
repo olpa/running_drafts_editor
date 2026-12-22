@@ -1,6 +1,17 @@
+<script setup lang="ts">
+import { RouterLink, type RouteLocationRaw } from "vue-router";
+
+defineProps<{ brandTo?: RouteLocationRaw | undefined }>();
+</script>
+
 <template>
   <header class="product-header">
-    <strong><slot name="brand">Running Drafts</slot></strong>
+    <strong>
+      <component :is="brandTo ? RouterLink : 'span'" :to="brandTo" class="wordmark">
+        <img src="/running-drafts-mark.png" alt="" width="24" height="24" />
+        <span>Running Drafts</span>
+      </component>
+    </strong>
     <span v-if="$slots.default"><slot /></span>
     <slot name="navigation" />
   </header>
@@ -23,8 +34,13 @@ strong :deep(a) {
 strong :deep(a:hover) {
   text-decoration: underline;
 }
-span {
-  color: #4c6054;
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.product-header > span {
+  color: var(--muted);
   font-size: 0.875rem;
 }
 </style>

@@ -47,7 +47,7 @@ watch(
   padding: 1rem;
   border: 3px solid var(--accent-dark);
   border-radius: 8px;
-  background: #e8f1ff;
+  background: var(--surface-subtle);
 }
 .microphone-prompt h3 {
   margin-top: 0;
