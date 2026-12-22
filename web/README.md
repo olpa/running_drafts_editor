@@ -66,15 +66,15 @@ backend URL through `window.__BACKEND_BASE_URL__`.
 The editor bootstraps the current Account from its HttpOnly Application Session
 cookie. Run the backend on the configured URL, configure its exact editor origin
 and OIDC callback, then start this application with `npm run dev`. Sign-in
-providers are a source-owned catalog in `src/session/providers.ts`; Google is
-the only entry, and the editor never asks the backend which providers exist.
+providers are a source-owned catalog in `src/session/providers.ts`. It includes
+Google and Apple. The editor never asks the backend which providers exist.
 The current-session response names the provider by its stable key, and the
 editor resolves the visible name from the catalog. An unknown key is shown as
 received. Adding a provider needs a coordinated backend and editor release.
 At `/`, the editor checks the Application Session and sends signed-in
 visitors to `/projects`. Signed-out visitors see the same landing at `/` and
-at private URLs. **Sign in with Google** starts a full-page navigation to the
-backend. The browser tab remembers the intended path, query, and fragment
+at private URLs. Either sign-in button starts a full-page navigation to the backend. The optional
+Terms checkbox applies to both providers. The browser tab remembers the intended path, query, and fragment
 across the provider round trip.
 
 The signed-in wordmark links to `/projects`. The Account menu offers

@@ -62,8 +62,11 @@ function fakeLocation(search = "") {
 }
 
 describe("provider catalog", () => {
-  it("is source-owned and contains Google only", () => {
-    expect(AUTH_PROVIDERS).toEqual([{ key: "google", displayName: "Google" }]);
+  it("is source-owned and contains Google and Apple", () => {
+    expect(AUTH_PROVIDERS).toEqual([
+      { key: "google", displayName: "Google" },
+      { key: "apple", displayName: "Apple" },
+    ]);
   });
 
   it("shows an unknown provider key as received", () => {

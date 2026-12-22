@@ -572,9 +572,14 @@ describe("application", () => {
     expect(authentication.backend.currentAttempts).toBe(1);
   });
 
-  it.each([false, true])(
-    "passes the optional signup choice (%s) only to Google sign-in",
-    async (checked) => {
+  it.each([
+    ["google", "Google", false],
+    ["google", "Google", true],
+    ["apple", "Apple", false],
+    ["apple", "Apple", true],
+  ] as const)(
+    "passes the shared signup choice to %s sign-in (%s, checked=%s)",
+    async (provider, name, checked) => {
       const { backend, gateway } = sessionBackend();
       backend.current = "signedOut";
       const loginUrl = vi.spyOn(gateway, "loginUrl");
@@ -593,10 +598,10 @@ describe("application", () => {
       const checkbox = root.querySelector<HTMLInputElement>("input[type=checkbox]")!;
       expect(checkbox.checked).toBe(false);
       if (checked) checkbox.click();
-      button(root, "Sign in with Google")!.click();
-      expect(loginUrl).toHaveBeenCalledExactlyOnceWith("google", "/", checked);
+      root.querySelector<HTMLButtonElement>(`button[aria-label="Sign in with ${name}"]`)!.click();
+      expect(loginUrl).toHaveBeenCalledExactlyOnceWith(provider, "/", checked);
       expect(navigate).toHaveBeenCalledExactlyOnceWith(
-        "https://api.example.test/auth/login/google",
+        `https://api.example.test/auth/login/${provider}`,
       );
       expect(acceptTerms).not.toHaveBeenCalled();
     },
