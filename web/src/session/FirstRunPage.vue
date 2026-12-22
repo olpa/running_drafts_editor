@@ -12,7 +12,8 @@ const session = useSession();
 const acceptedTerms = ref(false);
 const state = computed(() => session.state.value);
 const [introduction, landingDetails] = landingIntro.split("<!-- audio-saving -->");
-const [audioSaving, signInCopy] = landingDetails!.split("<!-- sign-in -->");
+const [audioSaving, signInAndPlans] = landingDetails!.split("<!-- sign-in -->");
+const [signInCopy, plans] = signInAndPlans!.split("<!-- plans -->");
 </script>
 
 <template>
@@ -71,6 +72,8 @@ const [audioSaving, signInCopy] = landingDetails!.split("<!-- sign-in -->");
           <button v-if="state.logoutUnconfirmed" @click="session.logout()">Retry logout</button>
         </template>
       </div>
+      <!-- eslint-disable-next-line vue/no-v-html -->
+      <div v-html="plans"></div>
     </main>
     <ProductFooter class="policies" />
   </div>
@@ -81,7 +84,9 @@ const [audioSaving, signInCopy] = landingDetails!.split("<!-- sign-in -->");
   min-height: 100vh;
   padding: clamp(1.25rem, 5vw, 4rem);
   background: #f6f4ed;
-  color: #202e27;
+  --pine: #153f32;
+  --rust: #994410;
+  color: var(--pine);
 }
 .brand,
 .intro,
@@ -143,17 +148,45 @@ button {
   min-height: 48px;
 }
 button.primary {
-  background: #244c39;
-  border-color: #244c39;
+  background: var(--pine);
+  border-color: var(--pine);
   color: #fff;
 }
-.policies :deep(a) {
-  color: #244c39;
+.landing :deep(a) {
+  color: var(--rust);
+  text-decoration: underline;
 }
-button:focus-visible,
-.policies :deep(a):focus-visible {
-  outline: 3px solid #244c39;
+.landing :deep(:is(a, button, input):focus-visible) {
+  outline: 3px solid var(--pine);
   outline-offset: 4px;
+}
+.intro :deep(.plans) {
+  max-width: 36rem;
+  margin-top: 2rem;
+  line-height: 1.55;
+}
+.intro :deep(.plan-list) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.intro :deep(.plan) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: 1rem;
+  padding-block: 0.75rem;
+  border-bottom: 1px solid #becdc1;
+}
+.intro :deep(.plan p) {
+  margin: 0;
+}
+.intro :deep(.plan a) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  overflow-wrap: anywhere;
 }
 @media (min-width: 48rem) {
   .landing {

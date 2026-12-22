@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { RouterLink, useRoute } from "vue-router";
+import { useRoute } from "vue-router";
 import { useProjects } from "../projects/projects.ts";
 import { storageLevel, useUsage } from "../usage/usage.ts";
 import { useSession } from "../session/session.ts";
@@ -27,12 +27,12 @@ const showNavigation = computed(
     }"
     :data-storage-level="storage"
   >
-    <ProductHeader v-if="session.state.value.status === 'signedIn'">
-      <template v-if="showNavigation" #brand>
-        <RouterLink :to="{ name: 'projects', query: route.query, hash: route.hash }">
-          Running Drafts
-        </RouterLink>
-      </template>
+    <ProductHeader
+      v-if="session.state.value.status === 'signedIn'"
+      :brand-to="
+        showNavigation ? { name: 'projects', query: route.query, hash: route.hash } : undefined
+      "
+    >
       <template v-if="showNavigation" #navigation>
         <AccountMenu />
       </template>
