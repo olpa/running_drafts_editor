@@ -277,13 +277,13 @@ const secured = computed(() => section.value?.securedMs || 0);
   padding: 0.5rem 0.75rem;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: #f8fafc;
+  background: var(--surface-subtle);
   font-weight: 650;
 }
 .capture-indicator[data-capturing="true"] {
-  border-color: #7cc99d;
-  background: #f0f9f4;
-  color: #166534;
+  border-color: var(--success-indicator);
+  background: var(--success-surface);
+  color: var(--success);
 }
 .microphone-history,
 .microphone-off {
@@ -346,10 +346,10 @@ const secured = computed(() => section.value?.securedMs || 0);
   align-items: center;
   gap: 0.5rem 0.75rem;
   padding: 0.5rem 0.75rem;
-  border: 1px solid #e6b188;
+  border: 1px solid var(--warning-indicator);
   border-radius: 8px;
-  background: #fff4eb;
-  color: #79381b;
+  background: var(--warning-surface);
+  color: var(--warning);
 }
 .section-deliveries:not(:empty) {
   margin-top: 0.75rem;

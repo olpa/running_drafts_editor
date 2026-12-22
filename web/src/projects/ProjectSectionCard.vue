@@ -307,8 +307,8 @@ onBeforeUnmount(() => {
   padding: 0.65rem 0.8rem;
   border-inline-start: 3px solid var(--danger);
   border-radius: 4px;
-  background: #fff1f0;
-  color: #861c1c;
+  background: var(--danger-surface);
+  color: var(--danger);
 }
 .rename-error p {
   margin: 0;
@@ -400,7 +400,7 @@ onBeforeUnmount(() => {
 .actions-popup a:focus-visible,
 .actions-popup button:hover:enabled,
 .actions-popup button:focus-visible {
-  background: #e8f1ff;
+  background: var(--surface-subtle);
 }
 .unfinished {
   padding: 0.75rem;
@@ -418,7 +418,7 @@ onBeforeUnmount(() => {
 .asset-error {
   padding: 0.6rem 0.75rem;
   border-inline-start: 4px solid var(--danger);
-  background: #fff7f7;
+  background: var(--danger-surface);
   color: var(--danger);
 }
 .seal-announcement {

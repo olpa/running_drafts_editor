@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { RouterLink, type RouteLocationRaw } from "vue-router";
-import mark from "./running-drafts-mark.png";
 
 defineProps<{ brandTo?: RouteLocationRaw | undefined }>();
 </script>
@@ -9,7 +8,7 @@ defineProps<{ brandTo?: RouteLocationRaw | undefined }>();
   <header class="product-header">
     <strong>
       <component :is="brandTo ? RouterLink : 'span'" :to="brandTo" class="wordmark">
-        <img :src="mark" alt="" width="24" height="24" />
+        <img src="/running-drafts-mark.png" alt="" width="24" height="24" />
         <span>Running Drafts</span>
       </component>
     </strong>
@@ -41,7 +40,7 @@ strong :deep(a:hover) {
   gap: 0.5rem;
 }
 .product-header > span {
-  color: #4c6054;
+  color: var(--muted);
   font-size: 0.875rem;
 }
 </style>

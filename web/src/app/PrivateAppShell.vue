@@ -53,9 +53,9 @@ const showNavigation = computed(
   padding: clamp(1rem, 3vw, 2rem);
 }
 .private-app-shell[data-storage-level="soft"] {
-  box-shadow: inset 0 4px #a16207;
+  box-shadow: inset 0 4px var(--warning-indicator);
 }
 .private-app-shell[data-storage-level="full"] {
-  box-shadow: inset 0 4px #991b1b;
+  box-shadow: inset 0 4px var(--danger-indicator);
 }
 </style>

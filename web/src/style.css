@@ -1,18 +1,4 @@
-:root {
-  color-scheme: light;
-  --bg: #f4f6f8;
-  --panel: #ffffff;
-  --line: #d6dce5;
-  --text: #17202c;
-  --muted: #596678;
-  --accent: #1f6feb;
-  --accent-dark: #174ea6;
-  --danger: #c93636;
-  --success: #137a45;
-  --warning: #b77900;
-  --focus-ring: #174ea6;
-  --shadow: 0 1px 2px rgb(16 24 40 / 8%);
-}
+@import "../public/brand.css";
 
 * {
   box-sizing: border-box;
@@ -21,42 +7,56 @@
 body {
   margin: 0;
   min-height: 100vh;
-  font-family:
-    system-ui,
-    -apple-system,
-    BlinkMacSystemFont,
-    "Segoe UI",
-    sans-serif;
+  font-family: var(--font-ui);
+  accent-color: var(--accent);
   background: var(--bg);
   color: var(--text);
 }
 
 button,
-select {
+input,
+select,
+textarea {
   font: inherit;
+}
+input:not([type="checkbox"], [type="radio"], [type="range"]),
+select,
+textarea {
+  background: var(--panel);
+  color: var(--text);
+  border-color: var(--control-border);
+}
+a {
+  color: var(--accent);
+  text-underline-offset: 0.15em;
+}
+a:hover {
+  color: var(--accent-dark);
 }
 
 button {
   min-height: 2.5rem;
   padding: 0.55rem 0.85rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-border);
   border-radius: 6px;
-  background: white;
+  background: var(--panel);
   color: var(--text);
   cursor: pointer;
   font-weight: 650;
 }
 
 button:hover:not(:disabled) {
-  border-color: #aab5c4;
+  border-color: var(--accent);
 }
 
 button:focus-visible,
+input:focus-visible,
 select:focus-visible,
-input[type="range"]:focus-visible,
+textarea:focus-visible,
+summary:focus-visible,
 a:focus-visible {
   outline: 3px solid var(--focus-ring);
-  outline-offset: 2px;
+  outline-offset: 3px;
 }
 
 button:disabled {
@@ -67,7 +67,7 @@ button:disabled {
 .primary {
   border-color: var(--accent);
   background: var(--accent);
-  color: white;
+  color: var(--accent-contrast);
 }
 
 .primary:hover:not(:disabled) {
@@ -82,21 +82,27 @@ p {
   margin-top: 0;
 }
 
+h1,
+h2,
+h3 {
+  color: var(--accent);
+  font-weight: 650;
+}
 h1 {
   margin-bottom: 2px;
-  font-size: 1.35rem;
+  font-size: 1.625rem;
   line-height: 1.2;
 }
 
 h2 {
   margin-bottom: 7px;
-  font-size: 1.3rem;
+  font-size: 1.25rem;
   line-height: 1.25;
 }
 
 h3 {
   margin-bottom: 5px;
-  font-size: 1rem;
+  font-size: 1.125rem;
   line-height: 1.3;
 }
 

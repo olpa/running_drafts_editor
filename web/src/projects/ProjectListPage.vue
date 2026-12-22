@@ -143,6 +143,6 @@ h1 {
 .route-skeleton span {
   height: 3.5rem;
   border-radius: 8px;
-  background: #eef2f7;
+  background: var(--surface-subtle);
 }
 </style>

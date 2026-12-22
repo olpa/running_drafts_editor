@@ -28,9 +28,9 @@ const recording = useApplicationCapture();
   gap: 0.75rem;
   padding: 0.75rem 1rem;
   margin-bottom: 1rem;
-  border: 2px solid #a16207;
-  background: #fffbeb;
-  color: #713f12;
+  border: 2px solid var(--warning-indicator);
+  background: var(--warning-surface);
+  color: var(--warning);
 }
 .allowance-feedback button {
   margin-left: auto;

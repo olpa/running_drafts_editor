@@ -226,13 +226,13 @@ onBeforeUnmount(() => playback.dispose());
 .play-audio {
   justify-self: start;
   min-height: 48px;
-  border-color: #aabfdb;
+  border-color: var(--control-border);
   background: var(--panel);
   color: var(--accent-dark);
 }
 .play-audio:hover {
   border-color: var(--accent-dark);
-  background: #e8f1ff;
+  background: var(--surface-subtle);
 }
 .native-player {
   width: 100%;
@@ -263,13 +263,13 @@ onBeforeUnmount(() => playback.dispose());
 @keyframes player-reload-highlight {
   0%,
   30% {
-    box-shadow: 0 0 0 0 rgb(31 111 235 / 0%);
+    box-shadow: 0 0 0 0 transparent;
   }
   55% {
-    box-shadow: 0 0 0 4px rgb(31 111 235 / 42%);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 42%, transparent);
   }
   100% {
-    box-shadow: 0 0 0 7px rgb(31 111 235 / 0%);
+    box-shadow: 0 0 0 7px transparent;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -336,7 +336,7 @@ onBeforeUnmount(() => playback.dispose());
 .speed-control select {
   min-height: 2.5rem;
   padding: 0.45rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-border);
   border-radius: 6px;
   font: inherit;
 }
@@ -354,6 +354,7 @@ onBeforeUnmount(() => playback.dispose());
 }
 .position {
   align-self: center;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .field-error {
@@ -364,7 +365,7 @@ onBeforeUnmount(() => playback.dispose());
 .playback-failure {
   padding: 0.8rem;
   border-left: 4px solid var(--danger);
-  background: #fff7f7;
+  background: var(--danger-surface);
 }
 .playback-failure h4,
 .playback-failure p {

@@ -83,10 +83,6 @@ const [signInCopy, plans] = signInAndPlans!.split("<!-- plans -->");
 .landing {
   min-height: 100vh;
   padding: clamp(1.25rem, 5vw, 4rem);
-  background: #f6f4ed;
-  --pine: #153f32;
-  --rust: #994410;
-  color: var(--pine);
 }
 .brand,
 .intro,
@@ -127,17 +123,17 @@ const [signInCopy, plans] = signInAndPlans!.split("<!-- plans -->");
   left: 0.45rem;
   padding: 0.2rem 0.45rem;
   border-radius: 4px;
-  background: #202e27;
-  color: #fff;
+  background: var(--text);
+  color: var(--accent-contrast);
   font-size: 0.7rem;
 }
 .sign-in {
   max-width: 36rem;
   margin-top: 1.5rem;
   padding: 1rem 1.25rem;
-  border: 1px solid #becdc1;
+  border: 1px solid var(--line);
   border-radius: 8px;
-  background: #edf2eb;
+  background: var(--surface-subtle);
 }
 .signup-terms {
   display: flex;
@@ -147,17 +143,12 @@ const [signInCopy, plans] = signInAndPlans!.split("<!-- plans -->");
 button {
   min-height: 48px;
 }
-button.primary {
-  background: var(--pine);
-  border-color: var(--pine);
-  color: #fff;
-}
 .landing :deep(a) {
-  color: var(--rust);
+  color: var(--accent);
   text-decoration: underline;
 }
 .landing :deep(:is(a, button, input):focus-visible) {
-  outline: 3px solid var(--pine);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 4px;
 }
 .intro :deep(.plans) {
@@ -177,7 +168,7 @@ button.primary {
   justify-content: space-between;
   column-gap: 1rem;
   padding-block: 0.75rem;
-  border-bottom: 1px solid #becdc1;
+  border-bottom: 1px solid var(--line);
 }
 .intro :deep(.plan p) {
   margin: 0;

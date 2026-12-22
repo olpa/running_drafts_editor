@@ -202,7 +202,7 @@ onBeforeUnmount(() => {
   max-width: 44rem;
   padding: 0.75rem;
   border-left: 4px solid var(--danger);
-  background: #fff7f7;
-  color: #9f2222;
+  background: var(--danger-surface);
+  color: var(--danger);
 }
 </style>

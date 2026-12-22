@@ -201,7 +201,7 @@ watch([signedIn, recording.hasRetainedWork], ([authenticated, retained]) => {
 .start-prompt section {
   max-width: 32rem;
   padding: 1.5rem;
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--panel);
 }
 .start-prompt button + button {
@@ -212,6 +212,6 @@ watch([signedIn, recording.hasRetainedWork], ([authenticated, retained]) => {
   padding: 0.75rem 1rem;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: #edf2eb;
+  background: var(--surface-subtle);
 }
 </style>

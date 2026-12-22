@@ -91,7 +91,7 @@ watch(
   min-block-size: 44px;
   padding: 0.25rem;
   border-radius: 50%;
-  background: #e8f1ff;
+  background: var(--surface-subtle);
   color: var(--accent-dark);
 }
 .account-trigger:hover,
@@ -127,8 +127,11 @@ watch(
 .menu-panel a:hover,
 .menu-panel a[aria-current="page"],
 .sign-out button:hover {
-  background: #e8f1ff;
+  background: var(--surface-subtle);
   color: var(--accent-dark);
+}
+.menu-panel a[aria-current="page"] {
+  text-decoration: underline;
 }
 .sign-out {
   margin-block-start: 0.25rem;
