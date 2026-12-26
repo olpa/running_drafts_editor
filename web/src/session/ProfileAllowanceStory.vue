@@ -27,10 +27,10 @@ const snapshots: Record<ProfileAllowanceState, UsageSnapshot> = {
     audioStorage: {
       usedBytes: 32 * MIB,
       grantedBytes: 0,
-      warningAtBytes: 107_374_182,
-      limitBytes: 134_217_728,
+      warningAtBytes: 56 * MIB,
+      limitBytes: 64 * MIB,
     },
-    audioAssetDuration: { grantedMs: 0, warningAtMs: 2_880_000, limitMs: 3_600_000 },
+    audioAssetDuration: { grantedMs: 0, warningAtMs: 480_000, limitMs: 600_000 },
   },
   pro: {
     plan: "pro",
@@ -47,24 +47,24 @@ const snapshots: Record<ProfileAllowanceState, UsageSnapshot> = {
     audioStorage: {
       usedBytes: 64 * MIB,
       grantedBytes: 64 * MIB,
-      warningAtBytes: 174_483_046,
-      limitBytes: 201_326_592,
+      warningAtBytes: 120 * MIB,
+      limitBytes: 128 * MIB,
     },
     audioAssetDuration: {
       grantedMs: 1_800_000,
-      warningAtMs: 4_680_000,
-      limitMs: 5_400_000,
+      warningAtMs: 2_280_000,
+      limitMs: 2_400_000,
     },
   },
   warning: {
     plan: "free",
     audioStorage: {
-      usedBytes: 107_374_182,
+      usedBytes: 56 * MIB,
       grantedBytes: 0,
-      warningAtBytes: 107_374_182,
-      limitBytes: 134_217_728,
+      warningAtBytes: 56 * MIB,
+      limitBytes: 64 * MIB,
     },
-    audioAssetDuration: { grantedMs: 0, warningAtMs: 2_880_000, limitMs: 3_600_000 },
+    audioAssetDuration: { grantedMs: 0, warningAtMs: 480_000, limitMs: 600_000 },
   },
 };
 
