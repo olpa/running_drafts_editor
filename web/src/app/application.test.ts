@@ -195,13 +195,13 @@ function mountApplication(
         audioStorage: {
           usedBytes: 0,
           grantedBytes: 0,
-          warningAtBytes: 107_374_182,
-          limitBytes: 134_217_728,
+          warningAtBytes: 58_720_256,
+          limitBytes: 67_108_864,
         },
         audioAssetDuration: {
           grantedMs: 0,
-          warningAtMs: 2_880_000,
-          limitMs: 3_600_000,
+          warningAtMs: 480_000,
+          limitMs: 600_000,
         },
       }),
     },

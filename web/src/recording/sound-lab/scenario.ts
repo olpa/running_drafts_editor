@@ -45,18 +45,19 @@ function usageSnapshot(name: ScenarioKind, intervalMs: number): UsageSnapshot {
     name === "allowance-overlap" ||
     name === "allowance-duration-rejection" ||
     name === "allowance-duration-zero";
+  const storageWarningBytes = storageWarning ? 6 : 58_720_256;
   return {
     plan: "free",
     audioStorage: {
-      usedBytes: name === "allowance-storage-transitions" ? 107_374_176 : 0,
+      usedBytes: name === "allowance-storage-transitions" ? storageWarningBytes - 6 : 0,
       grantedBytes: 0,
-      warningAtBytes: storageWarning ? 6 : 107_374_182,
-      limitBytes: storageWarning ? 12 : 134_217_728,
+      warningAtBytes: storageWarningBytes,
+      limitBytes: storageWarning ? 12 : 67_108_864,
     },
     audioAssetDuration: {
       grantedMs: 0,
-      warningAtMs: durationWarning ? 2 * intervalMs : 2_880_000,
-      limitMs: durationWarning ? 3 * intervalMs : 3_600_000,
+      warningAtMs: durationWarning ? 2 * intervalMs : 480_000,
+      limitMs: durationWarning ? 3 * intervalMs : 600_000,
     },
   };
 }
