@@ -71,7 +71,7 @@ describe("Capture scenario workbench", () => {
     await flushPromises();
 
     expect(wrapper.get('[data-review-field="initial"]').text()).toContain(common.initial);
-    expect(wrapper.get(".arranged-production").attributes()).toHaveProperty("inert");
+    expect(wrapper.get(".arranged-production [inert]").attributes()).toHaveProperty("inert");
     expect(wrapper.findAll("button").map((button) => button.text())).toContain("Play scenario");
     expect(wrapper.findAll("button").map((button) => button.text())).not.toContain(
       "Replay scenario",
@@ -92,6 +92,20 @@ describe("Capture scenario workbench", () => {
     await flushPromises();
     expect(wrapper.findAll("button").map((button) => button.text())).toContain("Replay scenario");
     expect(wrapper.get('[data-testid="scenario-log"]').text()).toContain("q2");
+    wrapper.unmount();
+  });
+
+  it("shows the production Get Pro button at the arranged duration warning", async () => {
+    const wrapper = await play("allowance-duration-warning");
+    const capture = wrapper.get(".arranged-production");
+    expect(capture.text()).toContain("This recording is nearly at its duration limit.");
+    const getPro = capture.findAll("button").find((button) => button.text() === "Get Pro")!;
+    expect(getPro.element.closest("[inert]")).toBeNull();
+    await getPro.trigger("click");
+    await flushPromises();
+    expect(capture.get(".pro-offer").get('[role="status"]').text()).toBe(
+      "Simulated Checkout opened. No payment was started.",
+    );
     wrapper.unmount();
   });
 

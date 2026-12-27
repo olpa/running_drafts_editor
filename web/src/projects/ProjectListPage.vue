@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BillingAction from "../billing/BillingAction.vue";
 import { storageLevel, useUsage } from "../usage/usage.ts";
 import { computed } from "vue";
 import { RouterLink, useRoute } from "vue-router";
@@ -13,6 +14,7 @@ const rows = computed(() => {
   const list = projects.list.value;
   return list.kind === "ready" ? describeProjectList(list.value) : [];
 });
+const empty = computed(() => projects.list.value.kind === "ready" && rows.value.length === 0);
 const usage = useUsage(true);
 const storageFull = computed(() => storageLevel(usage?.snapshot.value) === "full");
 </script>
@@ -20,15 +22,15 @@ const storageFull = computed(() => storageLevel(usage?.snapshot.value) === "full
 <template>
   <section data-testid="project-list-page" aria-labelledby="projects-title">
     <h1 id="projects-title" tabindex="-1">Projects</h1>
-    <p id="recording-screen-help">
-      Keep this page visible while recording. Locking the screen or leaving the page can interrupt
-      recording.
-    </p>
+    <BillingAction />
+    <div v-if="empty" class="projects-empty" data-testid="projects-empty">
+      <h2>No projects yet</h2>
+      <p>Your first recording creates a project. You can add related recordings to it later.</p>
+    </div>
     <button
       type="button"
       class="primary"
       data-testid="new-recording"
-      aria-describedby="recording-screen-help"
       :disabled="storageFull"
       @click="$emit('newRecording')"
     >
@@ -48,52 +50,44 @@ const storageFull = computed(() => storageLevel(usage?.snapshot.value) === "full
       <p>Projects could not be loaded.</p>
       <button type="button" @click="projects.loadList()">Retry Projects</button>
     </div>
-    <template v-else-if="projects.list.value.kind === 'ready'">
-      <p v-if="rows.length === 0">
-        A Project keeps related recordings together. Start one by making your first recording.
-      </p>
-      <ol v-else class="project-list" data-testid="project-list">
-        <li
-          v-for="{ project, duration, updated } in rows"
-          :key="project.id"
-          data-testid="project-list-item"
-          :data-project-id="project.id"
+    <ol v-else-if="rows.length > 0" class="project-list" data-testid="project-list">
+      <li
+        v-for="{ project, duration, updated } in rows"
+        :key="project.id"
+        data-testid="project-list-item"
+        :data-project-id="project.id"
+      >
+        <RouterLink
+          :to="{
+            name: 'project-detail',
+            params: { projectId: project.id },
+            query: route.query,
+            hash: route.hash,
+          }"
         >
-          <RouterLink
-            :to="{
-              name: 'project-detail',
-              params: { projectId: project.id },
-              query: route.query,
-              hash: route.hash,
-            }"
-          >
-            {{ project.title }}
-          </RouterLink>
-          <p class="project-metadata">
-            <span data-testid="project-recording-duration">
-              <template v-if="duration">
-                <span aria-hidden="true">{{ duration.clock }}</span>
-                <span class="screen-reader-text"
-                  >Total recording duration: {{ duration.words }}</span
-                >
-              </template>
-              <template v-else>No recordings yet</template>
-            </span>
-            <span aria-hidden="true"> · </span>
-            <time :datetime="project.updatedAt" :title="updated.exact">
-              <span aria-hidden="true">{{ updated.short }}</span>
-              <span class="screen-reader-text">Updated {{ updated.exact }}</span>
-            </time>
-          </p>
-        </li>
-      </ol>
-    </template>
+          {{ project.title }}
+        </RouterLink>
+        <p class="project-metadata">
+          <span data-testid="project-recording-duration">
+            <template v-if="duration">
+              <span aria-hidden="true">{{ duration.clock }}</span>
+              <span class="screen-reader-text">Total recording duration: {{ duration.words }}</span>
+            </template>
+            <template v-else>No recordings yet</template>
+          </span>
+          <span aria-hidden="true"> · </span>
+          <time :datetime="project.updatedAt" :title="updated.exact">
+            <span aria-hidden="true">{{ updated.short }}</span>
+            <span class="screen-reader-text">Updated {{ updated.exact }}</span>
+          </time>
+        </p>
+      </li>
+    </ol>
     <button
       v-if="projects.list.value.kind === 'ready' && projects.list.value.value.length > 0"
       type="button"
       class="primary"
       data-testid="new-recording-after-list"
-      aria-describedby="recording-screen-help"
       :disabled="storageFull"
       @click="$emit('newRecording')"
     >
@@ -106,6 +100,12 @@ const storageFull = computed(() => storageLevel(usage?.snapshot.value) === "full
 h1 {
   margin-bottom: 0.75rem;
   overflow-wrap: anywhere;
+}
+.projects-empty {
+  margin-block: 1.25rem 1rem;
+}
+.projects-empty p {
+  margin-bottom: 0;
 }
 .project-list {
   display: grid;

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CaptureGetPro from "./CaptureGetPro.vue";
 import StorageStatus from "../usage/StorageStatus.vue";
 import { storageLevel, useUsage } from "../usage/usage.ts";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
@@ -219,6 +220,10 @@ watch(
       </p>
       <div v-else :inert="microphoneAccess.takeoverRequested.value || undefined">
         <slot />
+        <p>
+          Keep this page visible while recording. Locking the screen or leaving the page can
+          interrupt recording.
+        </p>
         <RecordingPanel single-run :error-section-id="captureError?.section?.sectionId">
           <template #delay-action>
             <CaptureAlerts compact delay-sound-only />
@@ -323,6 +328,11 @@ watch(
             <AllowanceFeedback />
             <StorageStatus capture />
             <AllowanceStatus duration-only />
+            <CaptureGetPro>
+              <template #feedback>
+                <slot name="get-pro-feedback" />
+              </template>
+            </CaptureGetPro>
           </template>
         </RecordingPanel>
       </div>

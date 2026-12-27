@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import RefreshPlanAndLimits from "../billing/RefreshPlanAndLimits.vue";
+import AccountBilling from "../billing/AccountBilling.vue";
 import TermsAcceptance from "./TermsAcceptance.vue";
 import SessionPanel from "./SessionPanel.vue";
 import UsageSummary from "../usage/UsageSummary.vue";
@@ -10,6 +12,8 @@ import UsageSummary from "../usage/UsageSummary.vue";
     <SessionPanel />
     <TermsAcceptance />
     <UsageSummary />
+    <RefreshPlanAndLimits />
+    <AccountBilling />
   </section>
 </template>
 
