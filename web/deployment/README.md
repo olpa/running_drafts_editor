@@ -73,8 +73,9 @@ asset returns 404.
 
 Authentication also requires the backend to allow the exact deployed editor
 origin and use its environment-specific provider registration and callback. The
-editor offers only the providers in its source-owned catalog (Google), so a
-backend that lacks one of them must be released together with the editor.
+editor offers Google and Apple from its source-owned catalog. Before activating
+an editor release that adds a provider, verify that the target backend offers
+that provider at `/api/v1/auth/providers`.
 `config.js` contains only the public backend URL.
 
 After the HTTP checks, use a fresh browser profile to verify each provider in
