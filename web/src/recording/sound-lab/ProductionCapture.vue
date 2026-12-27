@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { provide } from "vue";
 import RecordingPanel from "../RecordingPanel.vue";
+import CaptureGetPro from "../CaptureGetPro.vue";
 import AllowanceStatus from "../AllowanceStatus.vue";
 import CaptureModal from "../CaptureModal.vue";
 import CaptureAlertsView from "../../alerts/CaptureAlerts.vue";
@@ -10,6 +11,7 @@ import { allowanceFeedbackKey } from "../../alerts/allowance-feedback.ts";
 import { applicationCaptureKey } from "../application-capture.ts";
 import { microphoneAccessKey } from "../microphone-access.ts";
 import { configKey } from "../../shared/config.ts";
+import { billingKey } from "../../billing/billing.ts";
 import { usageKey } from "../../usage/usage.ts";
 import type { LabScenario } from "./scenario.ts";
 const props = defineProps<{
@@ -25,6 +27,7 @@ provide(captureAlertsKey, props.scenario.alerts);
 provide(allowanceFeedbackKey, props.scenario.allowanceFeedback);
 provide(microphoneAccessKey, props.scenario.microphoneAccess);
 provide(usageKey, props.scenario.usage);
+provide(billingKey, props.scenario.billing);
 </script>
 
 <template>
@@ -37,14 +40,24 @@ provide(usageKey, props.scenario.usage);
     :discarded="!!discarded"
     @close="$emit('close')"
     @discard="$emit('discard', $event)"
-  />
-  <div
-    v-else-if="presentation !== 'experience'"
-    class="arranged-production"
-    inert
-    aria-describedby="arranged-controls-note"
   >
+    <template #get-pro-feedback>
+      <p v-if="scenario.checkoutOpened.value" role="status">
+        Simulated Checkout opened. No payment was started.
+      </p>
+    </template>
+  </CaptureModal>
+  <div v-else-if="presentation !== 'experience'" class="arranged-production">
     <AllowanceStatus />
-    <RecordingPanel />
+    <CaptureGetPro>
+      <template #feedback>
+        <p v-if="scenario.checkoutOpened.value" role="status">
+          Simulated Checkout opened. No payment was started.
+        </p>
+      </template>
+    </CaptureGetPro>
+    <div inert aria-describedby="arranged-controls-note">
+      <RecordingPanel />
+    </div>
   </div>
 </template>

@@ -189,6 +189,12 @@ function mountApplication(
       resolvePlaybackUrl: async (id) => `https://api.example.test/audio-assets/${id}/snapshot`,
       probePlayback: async () => ({ status: 206, referenceId: null }),
     } satisfies ProjectsGateway,
+    billingGateway: {
+      current: async () => ({ canUpgrade: false, canManageSubscription: false }),
+      createSession: async () => {
+        throw new Error("Unexpected billing session");
+      },
+    },
     usageGateway: {
       current: async (): Promise<UsageSnapshot> => ({
         plan: "free",
@@ -351,6 +357,94 @@ describe("application", () => {
     expect(root.textContent).toMatch(/different Account/u);
   });
 
+  it("refreshes billing capability on Account and retries Checkout with safe support details", async () => {
+    window.history.replaceState(null, "", "/account");
+    let canUpgrade = true;
+    let billingUnavailable = false;
+    const createSession = vi.fn(async (action: "checkout" | "portal") => ({
+      url: `https://billing.example.test/${action}`,
+    }));
+    createSession.mockRejectedValueOnce(
+      new ApiError("POST", "/me/billing/checkout", 503, {
+        referenceId: "billing-123",
+        detail: "private Stripe information",
+      }),
+    );
+    const openBillingUrl = vi.fn();
+    const { application, root } = mountApplication({
+      billingGateway: {
+        current: async () => {
+          if (billingUnavailable) throw new Error("Billing unavailable");
+          return { canUpgrade, canManageSubscription: !canUpgrade };
+        },
+        createSession,
+      },
+      openBillingUrl,
+    });
+    await application.router.isReady();
+    await flushPromises();
+
+    button(root, "Get Pro")!.click();
+    await flushPromises();
+    expect(root.textContent).toContain("Couldn’t open Checkout. Try again.");
+    expect(root.querySelector<HTMLInputElement>("input[readonly]")?.value).toContain("billing-123");
+    expect(root.textContent).not.toContain("private Stripe information");
+    button(root, "Get Pro")!.click();
+    await flushPromises();
+    expect(openBillingUrl).toHaveBeenLastCalledWith("https://billing.example.test/checkout");
+
+    billingUnavailable = true;
+    button(root, "Refresh plan and limits")!.click();
+    await flushPromises();
+    expect(root.textContent).toContain("Couldn’t refresh plan and limits. Try again.");
+    expect(button(root, "Get Pro")).not.toBeNull();
+
+    billingUnavailable = false;
+    canUpgrade = false;
+    button(root, "Refresh plan and limits")!.click();
+    await flushPromises();
+    expect(button(root, "Get Pro")).toBeNull();
+    button(root, "Manage")!.click();
+    await flushPromises();
+    expect(openBillingUrl).toHaveBeenLastCalledWith("https://billing.example.test/portal");
+  });
+
+  it("shows Get Pro in Capture from the storage warning and keeps errors there", async () => {
+    window.history.replaceState(null, "", "/projects");
+    const { application, root } = mountApplication({
+      usageGateway: {
+        current: async () => ({
+          plan: "free",
+          audioStorage: { usedBytes: 56, warningAtBytes: 56, limitBytes: 64, grantedBytes: 0 },
+          audioAssetDuration: { warningAtMs: 480_000, limitMs: 600_000, grantedMs: 0 },
+        }),
+      },
+      billingGateway: {
+        current: async () => ({ canUpgrade: true, canManageSubscription: false }),
+        createSession: async () => {
+          throw new ApiError("POST", "/me/billing/checkout", 503);
+        },
+      },
+    });
+    await flushPromises();
+    expect(button(root, "Get Pro")).not.toBeNull();
+
+    testId(root, "new-recording")!.click();
+    await flushPromises();
+    button(root, "Start anyway")!.click();
+    await flushPromises();
+    const modal = testId(root, "capture-modal")!;
+    button(modal, "Get Pro")!.click();
+    await flushPromises();
+    const offer = modal.querySelector(".pro-offer")!;
+    expect(offer.querySelector('[role="status"]')?.textContent).toContain(
+      "Couldn’t open Checkout. Try again.",
+    );
+    expect(offer.querySelector("input[readonly]")).not.toBeNull();
+    expect(modal.querySelector('[data-testid="storage-status"]')?.closest(".pro-offer")).toBeNull();
+    expect(application.router.currentRoute.value.path).toBe("/projects");
+  });
+
   it("shows session guidance when reauthentication is required", async () => {
     window.history.replaceState(null, "", "/account");
     const { application, root } = mountApplication();
@@ -369,8 +463,28 @@ describe("application", () => {
       audioStorage: { usedBytes: 85, grantedBytes: 0, warningAtBytes: 80, limitBytes: 100 },
       audioAssetDuration: { grantedMs: 0, warningAtMs: 1000, limitMs: 2000 },
     }));
-    const { root, captures } = mountApplication({ usageGateway: { current } });
+    let canUpgrade = true;
+    const { application, root, captures } = mountApplication({
+      usageGateway: { current },
+      billingGateway: {
+        current: async () => ({ canUpgrade, canManageSubscription: !canUpgrade }),
+        createSession: async () => {
+          throw new Error("Unexpected billing session");
+        },
+      },
+    });
     await flushPromises();
+    await application.router.push("/account");
+    await flushPromises();
+    expect(root.textContent).toContain("Storage soft limit reached.");
+    expect(
+      [...root.querySelectorAll("button")].filter(
+        (candidate) => candidate.textContent?.trim() === "Refresh plan and limits",
+      ),
+    ).toHaveLength(1);
+    await application.router.push("/projects");
+    await flushPromises();
+
     const start = () => testId(root, "new-recording") as HTMLButtonElement;
     expect(root.textContent).toContain("Storage soft limit reached.");
     start().click();
@@ -384,23 +498,27 @@ describe("application", () => {
     button(root, "Cancel")!.click();
     await flushPromises();
 
+    expect(button(testId(root, "storage-status")!, "Get Pro")).not.toBeNull();
+    expect(button(testId(root, "project-list-page")!, "Get Pro")).not.toBeNull();
+    canUpgrade = false;
     const usage = await current();
     current.mockResolvedValueOnce({
       ...usage,
       audioStorage: { ...usage.audioStorage, usedBytes: 100 },
     });
-    button(root, "Recheck storage")!.click();
+    button(root, "Refresh plan and limits")!.click();
     await flushPromises();
     expect(root.textContent).toContain("Storage full.");
+    expect(button(root, "Get Pro")).toBeNull();
     expect(start().disabled).toBe(true);
 
     current.mockRejectedValueOnce(new Error("Unavailable"));
-    button(root, "Recheck storage")!.click();
+    button(root, "Refresh plan and limits")!.click();
     await flushPromises();
-    expect(root.textContent).toContain("Couldn’t recheck storage.");
+    expect(root.textContent).toContain("Couldn’t refresh plan and limits. Try again.");
     expect(start().disabled).toBe(true);
 
-    button(root, "Recheck storage")!.click();
+    button(root, "Refresh plan and limits")!.click();
     await flushPromises();
     expect(start().disabled).toBe(false);
     start().click();
@@ -989,9 +1107,12 @@ describe("application", () => {
 
     expect(window.location.pathname).toBe("/projects");
     expect(testId(root, "projects-workspace")).not.toBeNull();
-    expect(root.textContent).toContain(
-      "A Project keeps related recordings together. Start one by making your first recording.",
+    const empty = testId(root, "projects-empty")!;
+    expect(empty.querySelector("h2")?.textContent).toBe("No projects yet");
+    expect(empty.textContent).toContain(
+      "Your first recording creates a project. You can add related recordings to it later.",
     );
+    expect(empty.nextElementSibling).toBe(testId(root, "new-recording"));
     expect(root.querySelectorAll("button.primary")).toHaveLength(1);
 
     const permit = holdMicrophonePermission();

@@ -4,6 +4,7 @@ import { allowanceFeedbackKey } from "../../alerts/allowance-feedback.ts";
 import { captureAlertsKey, createCaptureAlerts } from "../../alerts/capture-alerts.ts";
 import { configKey } from "../../shared/config.ts";
 import StorageStatus from "../../usage/StorageStatus.vue";
+import { billingKey } from "../../billing/billing.ts";
 import { usageKey } from "../../usage/usage.ts";
 import { applicationCaptureKey } from "../application-capture.ts";
 import CaptureModal from "../CaptureModal.vue";
@@ -66,6 +67,7 @@ provide(captureAlertsKey, alerts);
 provide(allowanceFeedbackKey, scenario.allowanceFeedback);
 provide(configKey, scenario.config);
 provide(usageKey, scenario.usage);
+provide(billingKey, scenario.billing);
 
 async function setStorageFull(full: boolean) {
   storageFull.value = full;

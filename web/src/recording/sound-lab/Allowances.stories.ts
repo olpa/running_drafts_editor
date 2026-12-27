@@ -33,7 +33,8 @@ export const DurationWarning: Story = {
     scenarioKind: "allowance-duration-warning",
     initial: "The reported duration warning is one healthy frame cycle away.",
     play: "Secures one healthy frame, then advances Capture across the duration warning.",
-    inspect: "The remaining recording time and temporary warning-sound status are visible.",
+    inspect:
+      "Check the remaining recording time, temporary warning-sound status, and Get Pro. Click Get Pro to see a simulated Checkout confirmation.",
     interaction,
   },
 };

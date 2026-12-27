@@ -1,20 +1,10 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed } from "vue";
 import { formatStorageBytes } from "./format-storage.ts";
 import { storageLevel, useUsage } from "./usage.ts";
 
 const usage = useUsage(true);
 const snapshot = computed(() => usage?.snapshot.value ?? null);
-
-const rechecking = ref(false);
-async function recheck(): Promise<void> {
-  rechecking.value = true;
-  try {
-    await usage?.refresh({ supersedePending: true });
-  } finally {
-    rechecking.value = false;
-  }
-}
 
 function duration(value: number): string {
   const minutes = value / 60_000;
@@ -91,14 +81,6 @@ function duration(value: number): string {
     <p v-if="snapshot && usage.problem.value" class="usage-refresh-problem" role="status">
       {{ usage.problem.value }} Showing the last available values.
     </p>
-    <button
-      v-if="storageLevel(snapshot) === 'available' || !snapshot"
-      type="button"
-      :disabled="rechecking || usage.status.value === 'loading'"
-      @click="recheck"
-    >
-      {{ rechecking ? "Rechecking storage…" : "Recheck storage" }}
-    </button>
   </section>
 </template>
 

@@ -1,3 +1,5 @@
+import { ref } from "vue";
+import { createBilling } from "../../billing/billing.ts";
 import { createApplicationCapture } from "../application-capture.ts";
 import type { AccountId, CurrentSession, SessionGateway } from "../../session/gateway.ts";
 import { AUTH_PROVIDERS } from "../../session/providers.ts";
@@ -153,6 +155,22 @@ export function createLabScenario(options: {
       };
     },
   });
+  const checkoutOpened = ref(false);
+  const billing = createBilling(
+    {
+      current: async () => ({ canUpgrade: true, canManageSubscription: false }),
+      async createSession(action) {
+        if (action !== "checkout") return unexpected("Subscription management");
+        log("Billing gateway: created simulated Checkout session");
+        return { url: "https://checkout.storybook.invalid/session" };
+      },
+    },
+    () => {
+      checkoutOpened.value = true;
+      log("Checkout would now open.");
+    },
+  );
+  billing.setAccount(accountId);
   const allowanceFeedback = createAllowanceFeedback(options.cues, scheduler);
   const microphones: SimulatedMicrophone[] = [];
   const assets = new Map<string, { frames: number; duration: number }>();
@@ -363,6 +381,8 @@ export function createLabScenario(options: {
     session,
     alerts: options.alerts,
     usage,
+    billing,
+    checkoutOpened,
     allowanceFeedback,
     microphoneAccess: access,
     config,
@@ -431,6 +451,7 @@ export function createLabScenario(options: {
       microphoneReady?.();
       app.dispose();
       usage.dispose();
+      billing.setAccount(null);
       allowanceFeedback.dispose();
       access.dispose();
       for (const cancel of cancellations) cancel();

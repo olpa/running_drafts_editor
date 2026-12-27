@@ -1,4 +1,10 @@
 import {
+  billingKey,
+  createBilling,
+  createBillingGateway,
+  type BillingGateway,
+} from "../billing/billing.ts";
+import {
   captureAlertsKey,
   createCaptureAlerts,
   type CaptureAlerts,
@@ -53,6 +59,8 @@ export interface ApplicationAdapters {
   cues?: Cues;
   microphoneAccess?: MicrophoneAccess;
   usageGateway?: UsageGateway;
+  billingGateway?: BillingGateway;
+  openBillingUrl?: (url: string) => void;
   confirmDiscardPending?: () => boolean;
   router?: Router;
 }
@@ -116,6 +124,10 @@ export function createApplication(adapters: ApplicationAdapters = {}): Applicati
     adapters.projectsGateway ?? createProjectsGateway(api, undefined, createApiRequester());
   const cues = adapters.cues ?? new CuePlayer();
   const usage = createUsage(adapters.usageGateway ?? createUsageGateway(api));
+  const billing = createBilling(
+    adapters.billingGateway ?? createBillingGateway(api),
+    adapters.openBillingUrl ?? ((url) => window.location.assign(url)),
+  );
   const allowanceFeedback = createAllowanceFeedback(cues, adapters.environment?.scheduler);
   const alerts = createCaptureAlerts(cues);
   const microphoneAccess = adapters.microphoneAccess ?? createMicrophoneAccess();
@@ -190,11 +202,13 @@ export function createApplication(adapters: ApplicationAdapters = {}): Applicati
       if (state.status === "signedIn") {
         api.markAuthenticationUsable();
         usage.setAccount(state.session.account.id);
+        billing.setAccount(state.session.account.id);
         recording.setSessionAccount(state.session.account.id);
         return;
       }
       recording.setSessionAccount(null);
       usage.setAccount(null);
+      billing.setAccount(null);
       projects.clear();
       recording.clearLog();
     },
@@ -211,6 +225,7 @@ export function createApplication(adapters: ApplicationAdapters = {}): Applicati
     microphoneAccess.dispose();
     cues.dispose();
     usage.dispose();
+    billing.setAccount(null);
     allowanceFeedback.dispose();
   });
   app.provide(captureAlertsKey, alerts);
@@ -221,6 +236,7 @@ export function createApplication(adapters: ApplicationAdapters = {}): Applicati
   app.provide(applicationCaptureKey, recording);
   app.provide(projectsKey, projects);
   app.provide(usageKey, usage);
+  app.provide(billingKey, billing);
   return {
     app,
     session,
