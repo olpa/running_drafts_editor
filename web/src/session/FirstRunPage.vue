@@ -6,6 +6,9 @@ import { termsUrl } from "../app/policy-links.ts";
 import landingIntro from "./landing-intro.html?raw";
 import recordingWorkflowDesktop from "./recording-workflow-desktop.png";
 import recordingWorkflowMobile from "./recording-workflow-mobile.png";
+import { AUTH_PROVIDERS } from "./providers.ts";
+import appleSignInLogo from "./apple-sign-in-logo.png";
+import googleSignInLogo from "./google-sign-in-logo.png";
 import { useSession } from "./session.ts";
 
 const session = useSession();
@@ -61,13 +64,25 @@ const [signInCopy, plans] = signInAndPlans!.split("<!-- plans -->");
                 For new users: I accept the Terms of Service
               </label>
               <a :href="termsUrl">Read the Terms</a>
+              <span>This applies to both sign-in options.</span>
             </p>
-            <button
-              class="primary"
-              @click="session.login('google', Boolean(termsUrl && acceptedTerms))"
-            >
-              Sign in with Google
-            </button>
+            <div class="sign-in-options" role="group" aria-label="Sign-in options">
+              <button
+                v-for="provider in AUTH_PROVIDERS"
+                :key="provider.key"
+                class="primary provider-sign-in"
+                :aria-label="`Sign in with ${provider.displayName}`"
+                @click="session.login(provider.key, Boolean(termsUrl && acceptedTerms))"
+              >
+                <img
+                  :src="provider.key === 'apple' ? appleSignInLogo : googleSignInLogo"
+                  width="26"
+                  height="26"
+                  alt=""
+                />
+                <span>Sign in with {{ provider.displayName }}</span>
+              </button>
+            </div>
           </template>
           <button v-if="state.logoutUnconfirmed" @click="session.logout()">Retry logout</button>
         </template>
@@ -135,6 +150,28 @@ const [signInCopy, plans] = signInAndPlans!.split("<!-- plans -->");
   border-radius: 8px;
   background: var(--surface-subtle);
 }
+.sign-in-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.provider-sign-in {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  inline-size: 15rem;
+  max-inline-size: 100%;
+}
+.provider-sign-in span {
+  white-space: nowrap;
+}
+.provider-sign-in img {
+  flex: none;
+  padding: 4px;
+  border-radius: 4px;
+  background: white;
+}
 .signup-terms {
   display: flex;
   flex-wrap: wrap;
@@ -174,9 +211,6 @@ button {
   margin: 0;
 }
 .intro :deep(.plan a) {
-  display: inline-flex;
-  align-items: center;
-  min-height: 48px;
   overflow-wrap: anywhere;
 }
 @media (min-width: 48rem) {
