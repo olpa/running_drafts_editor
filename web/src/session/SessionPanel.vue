@@ -12,11 +12,18 @@ const identity = computed(() => {
   const { account, profile } = current.value;
   return profile.displayName ?? profile.email ?? `Account ${account.id.slice(0, 8)}`;
 });
+const secondaryEmail = computed(() => {
+  const email = current.value?.profile.email;
+  return email && email !== identity.value ? email : null;
+});
 </script>
 
 <template>
   <section v-if="current" class="authentication" data-testid="authentication" aria-live="polite">
-    <p>{{ identity }}</p>
+    <div class="identity">
+      <p>{{ identity }}</p>
+      <p v-if="secondaryEmail" class="email">{{ secondaryEmail }}</p>
+    </div>
     <button type="button" @click="session.logout()">Log out</button>
   </section>
 </template>
@@ -36,11 +43,12 @@ const identity = computed(() => {
 .authentication p {
   margin: 0;
 }
-.authentication > p:first-child {
+.identity {
   flex: 1 1 16rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
-.authentication time {
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
+.email {
+  color: var(--muted);
 }
 </style>

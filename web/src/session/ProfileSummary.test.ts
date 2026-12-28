@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { axe } from "../test-support/axe.ts";
 import type { AccountId, CurrentSession } from "./gateway.ts";
 import ProfileSummary from "./ProfileSummary.vue";
+import SessionPanel from "./SessionPanel.vue";
 import { resolveProvider } from "./providers.ts";
 import { sessionKey, type Session, type SessionState } from "./session.ts";
 import { shallowRef } from "vue";
@@ -125,5 +126,17 @@ describe("ProfileSummary", () => {
   it("has no detectable accessibility violations", async () => {
     const { wrapper } = mountSummary({ status: "signedIn", session: sessionData() });
     expect(await axe(wrapper.element as HTMLElement)).toHaveNoViolations();
+  });
+});
+
+describe("SessionPanel", () => {
+  it("shows the name and email together when both are available", () => {
+    const { session } = stubSession({ status: "signedIn", session: sessionData() });
+    const panel = mount(SessionPanel, {
+      global: { provide: { [sessionKey as symbol]: session } },
+    });
+
+    expect(panel.text()).toContain("Runner Example");
+    expect(panel.text()).toContain("runner@example.test");
   });
 });
